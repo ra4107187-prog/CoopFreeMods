@@ -1246,7 +1246,7 @@ function navbar(sesion, nNotif, extra, opts) {
 #cfm-android-bar .cfm-ab-brand{color:#fff;font-weight:800;font-size:13px;margin-left:4px}
 </style>
 
-<script src="/public/cfm-prefs.js?v=17"></script>${CFM_SHARE_SCRIPT}
+<link rel="stylesheet" href="/public/cfm-snow.css"><script src="/public/cfm-prefs.js?v=18"></script><script src="/public/cfm-snow.js?v=1" defer></script>${CFM_SHARE_SCRIPT}
 <script>
 (function(){
   var KEY = 'cfm_cola_v1';
@@ -1607,7 +1607,7 @@ function navbar(sesion, nNotif, extra, opts) {
         else {
           // fallback mínimo si el script aún no cargó
           var s = document.createElement('script');
-          s.src = '/public/cfm-prefs.js?v=17';
+          s.src = '/public/cfm-prefs.js?v=18';
           s.onload = function(){ if (window.cfmPrefs) window.cfmPrefs.applyAll(); };
           document.head.appendChild(s);
         }
@@ -4317,7 +4317,7 @@ app.get('/discord-webhook-test', async (req, res) => {
 app.get('/config', async (req, res) => {
   const sesion = await getSesion(req);
   const nNotif = await countNotif(sesion.name);
-  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Configuración | Coop Free Mods</title>${estilosCSS}<script src="/public/cfm-prefs.js?v=17"></script></head><body>
+  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Configuración | Coop Free Mods</title>${estilosCSS}<link rel="stylesheet" href="/public/cfm-snow.css"><script src="/public/cfm-prefs.js?v=18"></script><script src="/public/cfm-snow.js?v=1" defer></script></head><body>
     ${navbar(sesion, nNotif)}
     <div class="main-container" style="max-width:560px;">
       <div class="form-box" style="margin-top:24px;">
@@ -4342,14 +4342,32 @@ app.get('/config', async (req, res) => {
         <div class="config-row" style="flex-direction:column;align-items:stretch;gap:8px;">
           <span>
             <b style="color:white;">Pista de música</b><br>
-            <span style="color:#9ca3af;font-size:13px;">Elegí una de las 3 pistas. Subí los archivos a <code>/public</code> si aún no están.</span>
+            <span style="color:#9ca3af;font-size:13px;">Única pista: <b style="color:#fff;">Snow Mountain</b> (<code>11 Snow Mountain.mp3</code>). Subila a <code>/public/music/</code>.</span>
           </span>
           <select id="optMusicTrack" style="width:100%;max-width:100%;">
-            <option value="1">Tema 1 — bg-music.mp3</option>
-            <option value="2">Tema 2 — bg-music-2.mp3</option>
-            <option value="3">Tema 3 — bg-music-3.mp3</option>
-            <option value="4">Tema 4 — bg-music-4.mp3</option>
-            <option value="5">Tema 5 — bg-music-5.mp3</option>
+            <option value="1">Snow Mountain — 11 Snow Mountain.mp3</option>
+          </select>
+        </div>
+
+        <div class="config-block" style="margin-top:8px;padding:14px;border:1px solid #2d3139;border-radius:12px;background:#12151c;">
+          <h3 style="margin:0 0 10px;color:#fff;font-size:16px;">❄️ Nieve</h3>
+          <label class="config-row" style="border:none;padding:8px 0;">
+            <span>
+              <b style="color:white;">Activar copos de nieve</b><br>
+              <span style="color:#9ca3af;font-size:13px;">Caen lento. Textura: <code>/public/snowflake.png</code></span>
+            </span>
+            <input type="checkbox" id="optSnow" style="width:auto;transform:scale(1.3);">
+          </label>
+          <label style="display:block;margin:8px 0 4px;color:#c0c4cc;font-size:13px;">Dónde se ven</label>
+          <select id="optSnowMode" style="width:100%;max-width:100%;margin-bottom:10px;padding:8px;border-radius:8px;background:#0f1115;color:#fff;border:1px solid #2d3139;">
+            <option value="bg">Solo en el fondo (no tapa menús ni tarjetas)</option>
+            <option value="full">Toda la pantalla (sin bloquear clics)</option>
+          </select>
+          <label style="display:block;margin:0 0 4px;color:#c0c4cc;font-size:13px;">Cantidad</label>
+          <select id="optSnowAmount" style="width:100%;max-width:100%;padding:8px;border-radius:8px;background:#0f1115;color:#fff;border:1px solid #2d3139;">
+            <option value="1">Poca</option>
+            <option value="2">Media</option>
+            <option value="3">Mucha</option>
           </select>
         </div>
 
@@ -4474,6 +4492,9 @@ app.get('/config', async (req, res) => {
       var cur = document.getElementById('optCursor');
       var mus = document.getElementById('optMusic');
       var track = document.getElementById('optMusicTrack');
+      var snow = document.getElementById('optSnow');
+      var snowMode = document.getElementById('optSnowMode');
+      var snowAmount = document.getElementById('optSnowAmount');
       var lst = document.getElementById('optList');
       var bgm = document.getElementById('optBgMove');
       var sa = document.getElementById('optSuperAdmin');
@@ -4488,7 +4509,7 @@ app.get('/config', async (req, res) => {
       var extract = document.getElementById('optAutoExtract');
       var pathEl = document.getElementById('autoInstallPath');
       var msg = document.getElementById('autoInstallMsg');
-      var TRACKS = { '1': '/public/bg-music.mp3', '2': '/public/bg-music-2.mp3', '3': '/public/bg-music-3.mp3', '4': '/public/bg-music-4.mp3', '5': '/public/bg-music-5.mp3' };
+      var TRACKS = { '1': '/public/music/11%20Snow%20Mountain.mp3' };
       // checks se cargan en apply()/getPref más abajo
 
 
@@ -4555,7 +4576,11 @@ app.get('/config', async (req, res) => {
       function saveSpecialPrefs() {
         if (cur) setPref('cfm_cursor', cur.checked ? '1' : '0');
         if (mus) setPref('cfm_music', mus.checked ? '1' : '0');
-        if (track) setPref('cfm_music_track', track.value || '1');
+        if (track) setPref('cfm_music_track', '1');
+        if (snow) setPref('cfm_snow', snow.checked ? '1' : '0');
+        if (snowMode) setPref('cfm_snow_mode', snowMode.value === 'full' ? 'full' : 'bg');
+        if (snowAmount) setPref('cfm_snow_amount', snowAmount.value || '2');
+        try { if (window.CFMSnow) window.CFMSnow.refresh(); } catch (e) {}
         if (lst) setPref('cfm_list', lst.checked ? '1' : '0');
         if (bgm) setPref('cfm_bg_move', bgm.checked ? '1' : '0');
         if (clk) setPref('cfm_click', clk.checked ? '1' : '0');
@@ -4572,7 +4597,7 @@ app.get('/config', async (req, res) => {
         }
         if (window.cfmPrefs) window.cfmPrefs.applyAll();
       }
-      [cur, mus, lst, bgm, clk, auto, extract, track].forEach(function(el) {
+      [cur, mus, lst, bgm, clk, auto, extract, track, snow, snowMode, snowAmount].forEach(function(el) {
         if (!el) return;
         el.addEventListener('change', saveSpecialPrefs);
       });
@@ -4664,14 +4689,21 @@ app.get('/config', async (req, res) => {
         auto.checked = getPref('cfm_auto_install') === '1';
       try { if (auto.checked) localStorage.setItem('cfm_auto_install', '1'); } catch (e) {}
         extract.checked = getPref('cfm_auto_extract') !== '0';
-        track.value = getPref('cfm_music_track') || '1';
+        track.value = '1';
+        if (snow) snow.checked = getPref('cfm_snow') === '1';
+        if (snowMode) snowMode.value = getPref('cfm_snow_mode') === 'full' ? 'full' : 'bg';
+        if (snowAmount) snowAmount.value = (getPref('cfm_snow_amount') === '1' || getPref('cfm_snow_amount') === '3') ? getPref('cfm_snow_amount') : '2';
       }
       loadChecks();
 
       function apply(){
         setPref('cfm_cursor', cur.checked ? '1' : '0');
         setPref('cfm_music', mus.checked ? '1' : '0');
-        setPref('cfm_music_track', track.value || '1');
+        setPref('cfm_music_track', '1');
+        if (snow) setPref('cfm_snow', snow.checked ? '1' : '0');
+        if (snowMode) setPref('cfm_snow_mode', snowMode.value === 'full' ? 'full' : 'bg');
+        if (snowAmount) setPref('cfm_snow_amount', snowAmount.value || '2');
+        try { if (window.CFMSnow) window.CFMSnow.refresh(); } catch (e) {}
         setPref('cfm_list_view', lst.checked ? '1' : '0');
         setPref('cfm_click', clk.checked ? '1' : '0');
         var navc2 = document.getElementById('optNavCompact');
