@@ -3,19 +3,45 @@
 .cfm-snow-layer {
   position: fixed;
   inset: 0;
-  pointer-events: none;
+  pointer-events: none !important;
   overflow: hidden;
   display: none;
 }
 
-/* Solo detrás del contenido (no tapa menús ni tarjetas) */
+/* Detrás del contenido de la web (menús, tarjetas, forms) */
 .cfm-snow-layer.cfm-snow-bg {
-  z-index: 0;
+  z-index: 1;
 }
 
-/* Cubre toda la pantalla, por encima del fondo pero sin bloquear clics */
+/* Encima de casi todo, sin bloquear clics */
 .cfm-snow-layer.cfm-snow-full {
   z-index: 9998;
+}
+
+/*
+  Cuando el modo es "solo fondo", subimos el UI por encima de la nieve.
+  El fondo del body sigue viéndose; los copos quedan entre el fondo y el contenido.
+*/
+html.cfm-snow-mode-bg .navbar,
+html.cfm-snow-mode-bg .main-container,
+html.cfm-snow-mode-bg .form-box,
+html.cfm-snow-mode-bg .grid,
+html.cfm-snow-mode-bg .card,
+html.cfm-snow-mode-bg .home-grid,
+html.cfm-snow-mode-bg .featured-root,
+html.cfm-snow-mode-bg #cfm-android-bar,
+html.cfm-snow-mode-bg .btn-red,
+html.cfm-snow-mode-bg .btn-blue,
+html.cfm-snow-mode-bg .btn-gray,
+html.cfm-snow-mode-bg footer,
+html.cfm-snow-mode-bg .modal,
+html.cfm-snow-mode-bg .cfm-more-panel {
+  position: relative;
+  z-index: 2;
+}
+
+html.cfm-snow-mode-bg .navbar {
+  z-index: 5;
 }
 
 .cfm-snow-flake {
@@ -25,15 +51,14 @@
   background-size: contain;
   background-repeat: no-repeat;
   background-position: center;
-  /* Si no hay PNG, círculo suave */
   background-color: transparent;
   border-radius: 50%;
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.2);
   will-change: transform, top, left;
-  filter: drop-shadow(0 0 2px rgba(200, 220, 255, 0.4));
+  filter: drop-shadow(0 0 2px rgba(200, 220, 255, 0.35));
+  pointer-events: none !important;
 }
 
-/* Fallback si la textura no carga: punto blanco */
 .cfm-snow-flake.no-tex {
   background-image: none;
   background: radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(200,230,255,0.4) 70%, transparent 100%);
