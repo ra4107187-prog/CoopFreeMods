@@ -1246,7 +1246,7 @@ function navbar(sesion, nNotif, extra, opts) {
 #cfm-android-bar .cfm-ab-brand{color:#fff;font-weight:800;font-size:13px;margin-left:4px}
 </style>
 
-<link rel="stylesheet" href="/public/cfm-snow.css"><script src="/public/cfm-prefs.js?v=18"></script><script src="/public/cfm-snow.js?v=2" defer></script>${CFM_SHARE_SCRIPT}
+<link rel="stylesheet" href="/public/cfm-snow.css"><script src="/public/cfm-prefs.js?v=19"></script><script src="/public/cfm-snow.js?v=2" defer></script>${CFM_SHARE_SCRIPT}
 <script>
 (function(){
   var KEY = 'cfm_cola_v1';
@@ -1607,7 +1607,7 @@ function navbar(sesion, nNotif, extra, opts) {
         else {
           // fallback mínimo si el script aún no cargó
           var s = document.createElement('script');
-          s.src = '/public/cfm-prefs.js?v=18';
+          s.src = '/public/cfm-prefs.js?v=19';
           s.onload = function(){ if (window.cfmPrefs) window.cfmPrefs.applyAll(); };
           document.head.appendChild(s);
         }
@@ -4317,7 +4317,7 @@ app.get('/discord-webhook-test', async (req, res) => {
 app.get('/config', async (req, res) => {
   const sesion = await getSesion(req);
   const nNotif = await countNotif(sesion.name);
-  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Configuración | Coop Free Mods</title>${estilosCSS}<link rel="stylesheet" href="/public/cfm-snow.css"><script src="/public/cfm-prefs.js?v=18"></script><script src="/public/cfm-snow.js?v=2" defer></script></head><body>
+  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Configuración | Coop Free Mods</title>${estilosCSS}<link rel="stylesheet" href="/public/cfm-snow.css"><script src="/public/cfm-prefs.js?v=19"></script><script src="/public/cfm-snow.js?v=2" defer></script></head><body>
     ${navbar(sesion, nNotif)}
     <div class="main-container" style="max-width:560px;">
       <div class="form-box" style="margin-top:24px;">
@@ -4342,7 +4342,7 @@ app.get('/config', async (req, res) => {
         <div class="config-row" style="flex-direction:column;align-items:stretch;gap:8px;">
           <span>
             <b style="color:white;">Pista de música</b><br>
-            <span style="color:#9ca3af;font-size:13px;">Única pista: <b style="color:#fff;">Snow Mountain</b> (<code>11 Snow Mountain.mp3</code>). Subila a <code>/public/music/</code>.</span>
+            <span style="color:#9ca3af;font-size:13px;">Única pista: <b style="color:#fff;">Snow Mountain</b>. Subí el archivo a <code>public/music/11 Snow Mountain.mp3</code> (si no está, usa fallback temporal).</span>
           </span>
           <select id="optMusicTrack" style="width:100%;max-width:100%;">
             <option value="1">Snow Mountain — 11 Snow Mountain.mp3</option>
@@ -4517,7 +4517,7 @@ app.get('/config', async (req, res) => {
       var extract = document.getElementById('optAutoExtract');
       var pathEl = document.getElementById('autoInstallPath');
       var msg = document.getElementById('autoInstallMsg');
-      var TRACKS = { '1': '/public/music/11%20Snow%20Mountain.mp3' };
+      var TRACKS = { '1': '/public/music/11 Snow Mountain.mp3' };
       // checks se cargan en apply()/getPref más abajo
 
 
