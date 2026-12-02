@@ -1,49 +1,34 @@
 /**
  * Coop Free Mods — nieve (copos)
- * Preferencias en localStorage (cfm-prefs):
- *   snowEnabled: "1" | "0"
- *   snowMode: "full" | "bg"     // full = encima de todo (suave), bg = solo detrás del contenido
- *   snowAmount: "1" | "2" | "3" // poco / medio / mucho
- *
- * Textura: /public/snowflake.png  (vos la subís)
- * Si no existe, usa un círculo blanco suave.
+ * Prefs (mismo estilo que cfm-prefs.js):
+ *   cfm_snow = "1"|"0"
+ *   cfm_snow_mode = "bg"|"full"
+ *   cfm_snow_amount = "1"|"2"|"3"
+ * Textura: /public/snowflake.png
  */
 (function () {
   'use strict';
+  if (window.__cfmSnowLoaded) return;
+  window.__cfmSnowLoaded = true;
 
-  var STORAGE_KEY = 'cfm-prefs';
-  var MAX_FLAKES = { '1': 18, '2': 36, '3': 60 };
-  var layer = null;
-  var raf = null;
-  var flakes = [];
-  var running = false;
-  var lastTs = 0;
+  var MAX = { '1': 18, '2': 36, '3': 60 };
+  var layer = null, raf = null, flakes = [], running = false, lastTs = 0;
 
-  function readPrefs() {
+  function getPref(k) {
     try {
-      var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return {};
-      return JSON.parse(raw) || {};
-    } catch (e) {
-      return {};
-    }
+      var v = localStorage.getItem(k);
+      if (v !== null && v !== '') return v;
+    } catch (e) {}
+    return null;
   }
-
-  function isEnabled() {
-    var p = readPrefs();
-    return p.snowEnabled === '1' || p.snowEnabled === true;
+  function setPref(k, v) {
+    try { localStorage.setItem(k, String(v)); } catch (e) {}
   }
-
-  function getMode() {
-    var p = readPrefs();
-    return p.snowMode === 'full' ? 'full' : 'bg';
-  }
-
-  function getAmount() {
-    var p = readPrefs();
-    var a = String(p.snowAmount || '2');
-    if (a !== '1' && a !== '3') a = '2';
-    return a;
+  function enabled() { return getPref('cfm_snow') === '1'; }
+  function mode() { return getPref('cfm_snow_mode') === 'full' ? 'full' : 'bg'; }
+  function amount() {
+    var a = getPref('cfm_snow_amount') || '2';
+    return (a === '1' || a === '3') ? a : '2';
   }
 
   function ensureLayer() {
@@ -55,14 +40,8 @@
       layer.setAttribute('aria-hidden', 'true');
       document.body.appendChild(layer);
     }
-    applyMode();
+    layer.className = 'cfm-snow-layer cfm-snow-' + mode();
     return layer;
-  }
-
-  function applyMode() {
-    if (!layer) return;
-    var mode = getMode();
-    layer.className = 'cfm-snow-layer cfm-snow-' + mode;
   }
 
   function makeFlake() {
@@ -71,46 +50,22 @@
     var size = 8 + Math.random() * 14;
     el.style.width = size + 'px';
     el.style.height = size + 'px';
-    el.style.left = Math.random() * 100 + 'vw';
     el.style.opacity = String(0.35 + Math.random() * 0.55);
-    el.style.transform = 'rotate(' + Math.floor(Math.random() * 360) + 'deg)';
-    // velocidad lenta
-    var speed = 12 + Math.random() * 22; // px/s aprox
-    var drift = (Math.random() - 0.5) * 18;
-    var rot = (Math.random() - 0.5) * 40;
     return {
       el: el,
       y: -20 - Math.random() * 80,
-      x: Math.random() * window.innerWidth,
-      speed: speed,
-      drift: drift,
-      rot: rot,
-      angle: Math.random() * 360,
-      size: size
+      x: Math.random() * (window.innerWidth || 800),
+      speed: 12 + Math.random() * 22,
+      drift: (Math.random() - 0.5) * 18,
+      rot: (Math.random() - 0.5) * 40,
+      angle: Math.random() * 360
     };
   }
 
-  function rebuild() {
-    stopAnim();
-    var host = ensureLayer();
-    host.innerHTML = '';
-    flakes = [];
-    if (!isEnabled()) {
-      host.style.display = 'none';
-      return;
-    }
-    host.style.display = 'block';
-    applyMode();
-    var n = MAX_FLAKES[getAmount()] || 36;
-    for (var i = 0; i < n; i++) {
-      var f = makeFlake();
-      f.y = Math.random() * window.innerHeight;
-      f.el.style.top = f.y + 'px';
-      f.el.style.left = f.x + 'px';
-      host.appendChild(f.el);
-      flakes.push(f);
-    }
-    startAnim();
+  function stopAnim() {
+    running = false;
+    if (raf) cancelAnimationFrame(raf);
+    raf = null;
   }
 
   function tick(ts) {
@@ -118,17 +73,14 @@
     if (!lastTs) lastTs = ts;
     var dt = Math.min(0.05, (ts - lastTs) / 1000);
     lastTs = ts;
-    var h = window.innerHeight;
-    var w = window.innerWidth;
+    var h = window.innerHeight || 600;
+    var w = window.innerWidth || 800;
     for (var i = 0; i < flakes.length; i++) {
       var f = flakes[i];
       f.y += f.speed * dt;
       f.x += f.drift * dt;
       f.angle += f.rot * dt;
-      if (f.y > h + 30) {
-        f.y = -20 - Math.random() * 40;
-        f.x = Math.random() * w;
-      }
+      if (f.y > h + 30) { f.y = -20 - Math.random() * 40; f.x = Math.random() * w; }
       if (f.x < -40) f.x = w + 20;
       if (f.x > w + 40) f.x = -20;
       f.el.style.top = f.y + 'px';
@@ -145,51 +97,44 @@
     raf = requestAnimationFrame(tick);
   }
 
-  function stopAnim() {
-    running = false;
-    if (raf) cancelAnimationFrame(raf);
-    raf = null;
+  function rebuild() {
+    stopAnim();
+    if (!document.body) return;
+    var host = ensureLayer();
+    host.innerHTML = '';
+    flakes = [];
+    if (!enabled()) {
+      host.style.display = 'none';
+      return;
+    }
+    host.style.display = 'block';
+    host.className = 'cfm-snow-layer cfm-snow-' + mode();
+    var n = MAX[amount()] || 36;
+    var h = window.innerHeight || 600;
+    var w = window.innerWidth || 800;
+    for (var i = 0; i < n; i++) {
+      var f = makeFlake();
+      f.y = Math.random() * h;
+      f.x = Math.random() * w;
+      f.el.style.top = f.y + 'px';
+      f.el.style.left = f.x + 'px';
+      host.appendChild(f.el);
+      flakes.push(f);
+    }
+    startAnim();
   }
 
-  function onResize() {
-    if (isEnabled()) rebuild();
-  }
-
-  // API pública para Config
   window.CFMSnow = {
     refresh: rebuild,
-    setEnabled: function (on) {
-      var p = readPrefs();
-      p.snowEnabled = on ? '1' : '0';
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch (e) {}
-      rebuild();
-    },
-    setMode: function (mode) {
-      var p = readPrefs();
-      p.snowMode = mode === 'full' ? 'full' : 'bg';
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch (e) {}
-      applyMode();
-    },
-    setAmount: function (amount) {
-      var p = readPrefs();
-      p.snowAmount = String(amount);
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch (e) {}
-      rebuild();
-    }
+    setEnabled: function (on) { setPref('cfm_snow', on ? '1' : '0'); rebuild(); },
+    setMode: function (m) { setPref('cfm_snow_mode', m === 'full' ? 'full' : 'bg'); rebuild(); },
+    setAmount: function (a) { setPref('cfm_snow_amount', String(a)); rebuild(); }
   };
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () {
-      rebuild();
-      window.addEventListener('resize', onResize);
-    });
-  } else {
+  function boot() {
     rebuild();
-    window.addEventListener('resize', onResize);
+    window.addEventListener('resize', function () { if (enabled()) rebuild(); });
   }
-
-  // Si otra pestaña cambia prefs
-  window.addEventListener('storage', function (ev) {
-    if (ev.key === STORAGE_KEY) rebuild();
-  });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 })();

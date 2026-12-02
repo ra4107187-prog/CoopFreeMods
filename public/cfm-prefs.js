@@ -8,11 +8,7 @@
   window.__cfmPrefsLoaded = true;
 
   var TRACKS = {
-    '1': '/public/bg-music.mp3',
-    '2': '/public/bg-music-2.mp3',
-    '3': '/public/bg-music-3.mp3',
-    '4': '/public/bg-music-4.mp3',
-    '5': '/public/bg-music-5.mp3'
+    '1': '/public/music/11%20Snow%20Mountain.mp3'
   };
 
   function setPref(k, v) {
@@ -117,8 +113,8 @@
       a.style.display = 'none';
       document.body.appendChild(a);
     }
-    var track = getPref('cfm_music_track') || '1';
-    var src = TRACKS[track] || TRACKS['1'];
+    var track = '1'; // solo Snow Mountain
+    var src = TRACKS['1'];
     if (!a.getAttribute('data-src') || a.getAttribute('data-src') !== src) {
       a.src = src;
       a.setAttribute('data-src', src);
