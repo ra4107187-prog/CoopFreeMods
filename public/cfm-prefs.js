@@ -7,17 +7,12 @@
   if (window.__cfmPrefsLoaded) return;
   window.__cfmPrefsLoaded = true;
 
-  // Snow Mountain — probar varias rutas (espacios / nombres)
+  // Archivo real en el repo: public/music/11. Snow Mountain.mp3  (punto después del 11)
   var TRACKS = {
-    '1': '/public/music/11 Snow Mountain.mp3'
+    '1': '/public/music/11. Snow Mountain.mp3'
   };
   var TRACK_FALLBACKS = [
-    '/public/music/11 Snow Mountain.mp3',
-    '/public/music/11-Snow-Mountain.mp3',
-    '/public/music/snow-mountain.mp3',
-    '/public/11 Snow Mountain.mp3',
-    '/public/snow-mountain.mp3',
-    '/public/bg-music.mp3'
+    '/public/music/11. Snow Mountain.mp3'
   ];
 
   function setPref(k, v) {
@@ -139,7 +134,8 @@
       });
     }
     var src = TRACK_FALLBACKS[0];
-    if (!a.getAttribute('data-src')) {
+    // Forzar Snow Mountain (evitar src viejo en caché del DOM)
+    if (a.getAttribute('data-src') !== src) {
       a.dataset.fb = '0';
       a.src = src;
       a.setAttribute('data-src', src);
