@@ -1246,7 +1246,7 @@ function navbar(sesion, nNotif, extra, opts) {
 #cfm-android-bar .cfm-ab-brand{color:#fff;font-weight:800;font-size:13px;margin-left:4px}
 </style>
 
-<link rel="stylesheet" href="/public/cfm-snow.css"><script src="/public/cfm-prefs.js?v=18"></script><script src="/public/cfm-snow.js?v=1" defer></script>${CFM_SHARE_SCRIPT}
+<link rel="stylesheet" href="/public/cfm-snow.css"><script src="/public/cfm-prefs.js?v=18"></script><script src="/public/cfm-snow.js?v=2" defer></script>${CFM_SHARE_SCRIPT}
 <script>
 (function(){
   var KEY = 'cfm_cola_v1';
@@ -4317,7 +4317,7 @@ app.get('/discord-webhook-test', async (req, res) => {
 app.get('/config', async (req, res) => {
   const sesion = await getSesion(req);
   const nNotif = await countNotif(sesion.name);
-  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Configuración | Coop Free Mods</title>${estilosCSS}<link rel="stylesheet" href="/public/cfm-snow.css"><script src="/public/cfm-prefs.js?v=18"></script><script src="/public/cfm-snow.js?v=1" defer></script></head><body>
+  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Configuración | Coop Free Mods</title>${estilosCSS}<link rel="stylesheet" href="/public/cfm-snow.css"><script src="/public/cfm-prefs.js?v=18"></script><script src="/public/cfm-snow.js?v=2" defer></script></head><body>
     ${navbar(sesion, nNotif)}
     <div class="main-container" style="max-width:560px;">
       <div class="form-box" style="margin-top:24px;">
@@ -4364,11 +4364,18 @@ app.get('/config', async (req, res) => {
             <option value="full">Toda la pantalla (sin bloquear clics)</option>
           </select>
           <label style="display:block;margin:0 0 4px;color:#c0c4cc;font-size:13px;">Cantidad</label>
-          <select id="optSnowAmount" style="width:100%;max-width:100%;padding:8px;border-radius:8px;background:#0f1115;color:#fff;border:1px solid #2d3139;">
+          <select id="optSnowAmount" style="width:100%;max-width:100%;margin-bottom:10px;padding:8px;border-radius:8px;background:#0f1115;color:#fff;border:1px solid #2d3139;">
             <option value="1">Poca</option>
             <option value="2">Media</option>
             <option value="3">Mucha</option>
           </select>
+          <label style="display:block;margin:0 0 4px;color:#c0c4cc;font-size:13px;">Tamaño de los copos</label>
+          <select id="optSnowSize" style="width:100%;max-width:100%;padding:8px;border-radius:8px;background:#0f1115;color:#fff;border:1px solid #2d3139;">
+            <option value="1">Chicos (con variantes)</option>
+            <option value="2">Medianos (con variantes)</option>
+            <option value="3">Grandes (con variantes)</option>
+          </select>
+          <p style="color:#6b7280;font-size:12px;margin:8px 0 0;">Siempre hay copos de distintos tamaños a la vez. El modo “solo fondo” deja los copos detrás de menús y tarjetas.</p>
         </div>
 
         <label class="config-row">
@@ -4495,6 +4502,7 @@ app.get('/config', async (req, res) => {
       var snow = document.getElementById('optSnow');
       var snowMode = document.getElementById('optSnowMode');
       var snowAmount = document.getElementById('optSnowAmount');
+      var snowSize = document.getElementById('optSnowSize');
       var lst = document.getElementById('optList');
       var bgm = document.getElementById('optBgMove');
       var sa = document.getElementById('optSuperAdmin');
@@ -4580,6 +4588,7 @@ app.get('/config', async (req, res) => {
         if (snow) setPref('cfm_snow', snow.checked ? '1' : '0');
         if (snowMode) setPref('cfm_snow_mode', snowMode.value === 'full' ? 'full' : 'bg');
         if (snowAmount) setPref('cfm_snow_amount', snowAmount.value || '2');
+        if (snowSize) setPref('cfm_snow_size', snowSize.value || '2');
         try { if (window.CFMSnow) window.CFMSnow.refresh(); } catch (e) {}
         if (lst) setPref('cfm_list', lst.checked ? '1' : '0');
         if (bgm) setPref('cfm_bg_move', bgm.checked ? '1' : '0');
@@ -4597,7 +4606,7 @@ app.get('/config', async (req, res) => {
         }
         if (window.cfmPrefs) window.cfmPrefs.applyAll();
       }
-      [cur, mus, lst, bgm, clk, auto, extract, track, snow, snowMode, snowAmount].forEach(function(el) {
+      [cur, mus, lst, bgm, clk, auto, extract, track, snow, snowMode, snowAmount, snowSize].forEach(function(el) {
         if (!el) return;
         el.addEventListener('change', saveSpecialPrefs);
       });
@@ -4693,6 +4702,7 @@ app.get('/config', async (req, res) => {
         if (snow) snow.checked = getPref('cfm_snow') === '1';
         if (snowMode) snowMode.value = getPref('cfm_snow_mode') === 'full' ? 'full' : 'bg';
         if (snowAmount) snowAmount.value = (getPref('cfm_snow_amount') === '1' || getPref('cfm_snow_amount') === '3') ? getPref('cfm_snow_amount') : '2';
+        if (snowSize) snowSize.value = (getPref('cfm_snow_size') === '1' || getPref('cfm_snow_size') === '3') ? getPref('cfm_snow_size') : '2';
       }
       loadChecks();
 
@@ -4703,6 +4713,7 @@ app.get('/config', async (req, res) => {
         if (snow) setPref('cfm_snow', snow.checked ? '1' : '0');
         if (snowMode) setPref('cfm_snow_mode', snowMode.value === 'full' ? 'full' : 'bg');
         if (snowAmount) setPref('cfm_snow_amount', snowAmount.value || '2');
+        if (snowSize) setPref('cfm_snow_size', snowSize.value || '2');
         try { if (window.CFMSnow) window.CFMSnow.refresh(); } catch (e) {}
         setPref('cfm_list_view', lst.checked ? '1' : '0');
         setPref('cfm_click', clk.checked ? '1' : '0');
