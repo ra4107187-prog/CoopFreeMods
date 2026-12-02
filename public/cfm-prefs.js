@@ -7,9 +7,18 @@
   if (window.__cfmPrefsLoaded) return;
   window.__cfmPrefsLoaded = true;
 
+  // Snow Mountain — probar varias rutas (espacios / nombres)
   var TRACKS = {
-    '1': '/public/music/11%20Snow%20Mountain.mp3'
+    '1': '/public/music/11 Snow Mountain.mp3'
   };
+  var TRACK_FALLBACKS = [
+    '/public/music/11 Snow Mountain.mp3',
+    '/public/music/11-Snow-Mountain.mp3',
+    '/public/music/snow-mountain.mp3',
+    '/public/11 Snow Mountain.mp3',
+    '/public/snow-mountain.mp3',
+    '/public/bg-music.mp3'
+  ];
 
   function setPref(k, v) {
     v = String(v);
@@ -112,10 +121,26 @@
       a.preload = 'auto';
       a.style.display = 'none';
       document.body.appendChild(a);
+      a.dataset.fb = '0';
+      a.addEventListener('error', function () {
+        try {
+          var i = parseInt(a.dataset.fb || '0', 10) + 1;
+          a.dataset.fb = String(i);
+          if (i < TRACK_FALLBACKS.length) {
+            a.src = TRACK_FALLBACKS[i];
+            a.setAttribute('data-src', TRACK_FALLBACKS[i]);
+            a.load();
+            if (isOn('cfm_music')) {
+              var p = a.play();
+              if (p && p.catch) p.catch(function () { showMusicBanner(); });
+            }
+          }
+        } catch (e) {}
+      });
     }
-    var track = '1'; // solo Snow Mountain
-    var src = TRACKS['1'];
-    if (!a.getAttribute('data-src') || a.getAttribute('data-src') !== src) {
+    var src = TRACK_FALLBACKS[0];
+    if (!a.getAttribute('data-src')) {
+      a.dataset.fb = '0';
       a.src = src;
       a.setAttribute('data-src', src);
     }
