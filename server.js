@@ -7862,17 +7862,6 @@ app.get('/saturn', async (req, res) => {
   </body></html>`);
 });
 
-app.use(async (req, res) => {
-  try {
-    const sesion = await getSesion(req);
-    const nNotif = await countNotif(sesion.name);
-    pageError(res, 404, 'Página no encontrada', 'No existe: ' + escapeHtml(req.path), sesion, nNotif);
-  } catch (e) {
-    pageError(res, 404, 'Página no encontrada', 'La ruta no existe.', null, 0);
-  }
-});
-
-
 // GIPHY GIF search proxy (requiere GIPHY_API_KEY en Vercel)
 // También responde en /api/tenor por compatibilidad con el JS viejo
 async function cfmGifSearchHandler(req, res) {
@@ -7921,6 +7910,16 @@ async function cfmGifSearchHandler(req, res) {
 }
 app.get('/api/gifs', cfmGifSearchHandler);
 app.get('/api/tenor', cfmGifSearchHandler);
+
+app.use(async (req, res) => {
+  try {
+    const sesion = await getSesion(req);
+    const nNotif = await countNotif(sesion.name);
+    pageError(res, 404, 'Página no encontrada', 'No existe: ' + escapeHtml(req.path), sesion, nNotif);
+  } catch (e) {
+    pageError(res, 404, 'Página no encontrada', 'La ruta no existe.', null, 0);
+  }
+});
 
 
 module.exports = app;
