@@ -27,12 +27,12 @@
     modal.innerHTML =
       '<div class="cfm-tenor-panel" role="dialog" aria-label="Buscar GIF">' +
       '<div class="cfm-tenor-head">' +
-      '<strong>GIF (Tenor)</strong>' +
+      '<strong>GIF (GIPHY)</strong>' +
       '<button type="button" class="cfm-tenor-close" aria-label="Cerrar">✕</button>' +
       '</div>' +
       '<input type="search" class="cfm-tenor-q" placeholder="Buscar GIFs… mario, lol, yes…" autocomplete="off">' +
       '<div class="cfm-tenor-grid"></div>' +
-      '<p class="cfm-tenor-foot">Powered by Tenor · también podés pegar un link de Tenor en el comentario</p>' +
+      '<p class="cfm-tenor-foot">Powered by GIPHY · también podés pegar un link de GIPHY/Tenor en el comentario</p>' +
       '</div>';
     document.body.appendChild(modal);
     grid = modal.querySelector('.cfm-tenor-grid');
@@ -89,7 +89,7 @@
       return;
     }
     grid.innerHTML = '<p class="cfm-tenor-hint">Buscando…</p>';
-    fetch('/api/tenor?q=' + encodeURIComponent(q) + '&limit=24', { credentials: 'same-origin' })
+    fetch('/api/gifs?q=' + encodeURIComponent(q) + '&limit=24', { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
       .then(function (data) {
         var results = (data && data.results) || [];
@@ -114,7 +114,7 @@
         });
       })
       .catch(function () {
-        grid.innerHTML = '<p class="cfm-tenor-hint">Error al buscar. Revisá TENOR_API_KEY en Vercel o pegá un link de Tenor.</p>';
+        grid.innerHTML = '<p class="cfm-tenor-hint">Error al buscar. Revisá GIPHY_API_KEY en Vercel o pegá un link de GIPHY.</p>';
       });
   }
 
@@ -152,7 +152,7 @@
       var btn = el('button', 'cfm-gif-btn');
       btn.type = 'button';
       btn.textContent = 'GIF';
-      btn.title = 'Buscar GIF en Tenor';
+      btn.title = 'Buscar GIF en GIPHY';
       btn.onclick = function (e) {
         e.preventDefault();
         open(ta);
