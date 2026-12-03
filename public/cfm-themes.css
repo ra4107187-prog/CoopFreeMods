@@ -1,0 +1,95 @@
+/* Temas: claro y alto contraste */
+
+/* —— Tema claro —— */
+html.cfm-theme-light body {
+  background-color: #e8ecf1 !important;
+  background-image: none !important;
+  color: #1a1d24 !important;
+}
+html.cfm-theme-light .navbar {
+  background-color: #1d4ed8 !important;
+  border-bottom-color: #b91c1c !important;
+}
+html.cfm-theme-light .main-container,
+html.cfm-theme-light .form-box,
+html.cfm-theme-light .info-box,
+html.cfm-theme-light .comment-box,
+html.cfm-theme-light .card {
+  background: #ffffff !important;
+  color: #1a1d24 !important;
+  border-color: #d1d5db !important;
+}
+html.cfm-theme-light .card p,
+html.cfm-theme-light .form-box p,
+html.cfm-theme-light .comment-box,
+html.cfm-theme-light a.author {
+  color: #374151 !important;
+}
+html.cfm-theme-light input,
+html.cfm-theme-light textarea,
+html.cfm-theme-light select {
+  background: #f3f4f6 !important;
+  color: #111827 !important;
+  border-color: #d1d5db !important;
+}
+html.cfm-theme-light .btn-gray {
+  background: #e5e7eb !important;
+  color: #111827 !important;
+}
+
+/* —— Alto contraste —— */
+html.cfm-theme-contrast body {
+  background: #000 !important;
+  background-image: none !important;
+  color: #fff !important;
+}
+html.cfm-theme-contrast .navbar {
+  background: #000 !important;
+  border-bottom: 4px solid #fff !important;
+}
+html.cfm-theme-contrast .navbar a,
+html.cfm-theme-contrast .navbar span {
+  color: #fff !important;
+}
+html.cfm-theme-contrast .main-container,
+html.cfm-theme-contrast .form-box,
+html.cfm-theme-contrast .info-box,
+html.cfm-theme-contrast .comment-box,
+html.cfm-theme-contrast .card {
+  background: #000 !important;
+  color: #fff !important;
+  border: 2px solid #fff !important;
+}
+html.cfm-theme-contrast a {
+  color: #ffff00 !important;
+  text-decoration: underline !important;
+}
+html.cfm-theme-contrast .btn-red,
+html.cfm-theme-contrast .btn-blue,
+html.cfm-theme-contrast .btn-gray {
+  border: 2px solid #fff !important;
+  font-weight: 900 !important;
+}
+html.cfm-theme-contrast .btn-red { background: #f00 !important; color: #fff !important; }
+html.cfm-theme-contrast .btn-blue { background: #00f !important; color: #fff !important; }
+html.cfm-theme-contrast .btn-gray { background: #222 !important; color: #fff !important; }
+html.cfm-theme-contrast input,
+html.cfm-theme-contrast textarea,
+html.cfm-theme-contrast select {
+  background: #000 !important;
+  color: #fff !important;
+  border: 2px solid #fff !important;
+}
+html.cfm-theme-contrast *:focus {
+  outline: 3px solid #0ff !important;
+  outline-offset: 2px !important;
+}
+
+/* Foco visible para mando / teclado */
+.cfm-pad-focus {
+  outline: 3px solid #e11d48 !important;
+  outline-offset: 3px !important;
+}
+html.cfm-theme-contrast .cfm-pad-focus {
+  outline-color: #0ff !important;
+}

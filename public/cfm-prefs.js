@@ -225,7 +225,15 @@
     }
   }
 
+  function applyTheme() {
+    var th = getPref('cfm_theme') || 'dark';
+    document.documentElement.classList.remove('cfm-theme-light', 'cfm-theme-contrast');
+    if (th === 'light') document.documentElement.classList.add('cfm-theme-light');
+    else if (th === 'contrast') document.documentElement.classList.add('cfm-theme-contrast');
+  }
+
   function applyAll() {
+    applyTheme();
     applyCursor();
     applyListView();
     applyGrid();
