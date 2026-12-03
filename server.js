@@ -891,9 +891,75 @@ function mapUser(row) {
     banneado: !!row.banneado,
     usaAppPc: !!row.usa_app_pc,
     usaAppAndroid: !!row.usa_app_android,
-    avatarUrl: row.avatar_url || null
+    avatarUrl: row.avatar_url || null,
+    streakCount: parseInt(row.streak_count, 10) || 0,
+    streakLast: row.streak_last || null,
+    inviteCode: row.invite_code || null,
+    invitedBy: row.invited_by || null,
+    statusText: row.status_text || ''
   };
 }
+function genInviteCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = 'CFM-';
+  for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+async function ensureInviteCode(usuario) {
+  try {
+    const { data } = await supabase.from('usuarios').select('invite_code').eq('usuario', usuario).maybeSingle();
+    if (data && data.invite_code) return data.invite_code;
+    for (let i = 0; i < 5; i++) {
+      const code = genInviteCode();
+      const { error } = await supabase.from('usuarios').update({ invite_code: code }).eq('usuario', usuario);
+      if (!error) return code;
+    }
+  } catch (e) {}
+  return null;
+}
+async function getDesafioSemana() {
+  try {
+    const { data } = await supabase.from('desafio_semana').select('*').eq('id', 1).maybeSingle();
+    return data || null;
+  } catch (e) { return null; }
+}
+async function bumpDesafio(usuario, tipo, n) {
+  n = n || 1;
+  const d = await getDesafioSemana();
+  if (!d || !d.semana_id) return;
+  if (String(d.meta_tipo || '') !== String(tipo)) return;
+  const { data: row } = await supabase.from('desafio_progreso').select('*').eq('usuario', usuario).eq('semana_id', d.semana_id).maybeSingle();
+  let progreso = (row && row.progreso) || 0;
+  let completado = !!(row && row.completado);
+  if (completado) return;
+  progreso += n;
+  const meta = parseInt(d.meta_valor, 10) || 1;
+  if (progreso >= meta) { progreso = meta; completado = true; }
+  await supabase.from('desafio_progreso').upsert({
+    usuario, semana_id: d.semana_id, progreso, completado, updated_at: new Date().toISOString()
+  });
+  if (completado) {
+    try { await crearNotif(usuario, 'novedad', 'Completaste el desafio de la semana: ' + (d.titulo || ''), '/desafio'); } catch (e) {}
+  }
+}
+async function touchStreak(usuario) {
+  if (!usuario) return null;
+  try {
+    const { data } = await supabase.from('usuarios').select('streak_count,streak_last').eq('usuario', usuario).maybeSingle();
+    if (!data) return null;
+    const today = new Date().toISOString().slice(0, 10);
+    const last = data.streak_last ? String(data.streak_last).slice(0, 10) : null;
+    if (last === today) return { count: parseInt(data.streak_count, 10) || 0, updated: false };
+    const y = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    let count = parseInt(data.streak_count, 10) || 0;
+    if (last === y) count += 1;
+    else count = 1;
+    await supabase.from('usuarios').update({ streak_count: count, streak_last: today }).eq('usuario', usuario);
+    try { await bumpDesafio(usuario, 'visitar', 1); } catch (e) {}
+    return { count, updated: true };
+  } catch (e) { return null; }
+}
+
 async function uploadToStorage(bucket, filePath, buffer, contentType) {
   const { error } = await supabase.storage.from(bucket).upload(filePath, buffer, { contentType, upsert: true });
   if (error) throw error;
@@ -1174,6 +1240,7 @@ async function touchPresence(usuario) {
   try {
     await supabase.from('usuarios').update({ last_seen: new Date().toISOString() }).eq('usuario', usuario);
   } catch (e) {}
+  try { await touchStreak(usuario); } catch (e) {}
 }
 async function countOnlineUsers(minutes) {
   minutes = minutes || 15;
@@ -1303,7 +1370,7 @@ function navbar(sesion, nNotif, extra, opts) {
 #cfm-android-bar .cfm-ab-brand{color:#fff;font-weight:800;font-size:13px;margin-left:4px}
 </style>
 
-<link rel="stylesheet" href="/public/cfm-snow.css"><link rel="stylesheet" href="/public/cfm-tenor.css"><script src="/public/cfm-prefs.js?v=20"></script><script src="/public/cfm-snow.js?v=2" defer></script><script src="/public/cfm-tenor.js?v=2" defer></script>${CFM_SHARE_SCRIPT}
+<link rel="stylesheet" href="/public/cfm-snow.css"><link rel="stylesheet" href="/public/cfm-tenor.css"><link rel="stylesheet" href="/public/cfm-themes.css"><script src="/public/cfm-prefs.js?v=21"></script><script src="/public/cfm-snow.js?v=2" defer></script><script src="/public/cfm-tenor.js?v=2" defer></script><script src="/public/cfm-ux.js?v=1" defer></script>${CFM_SHARE_SCRIPT}
 <script>
 (function(){
   var KEY = 'cfm_cola_v1';
@@ -1521,7 +1588,7 @@ function navbar(sesion, nNotif, extra, opts) {
               <a href="/autores">⭐ Autores</a>
               <a href="/eventos">📅 Eventos</a>
               <a href="/logros">🏅 Logros</a>
-              <a href="/novedades">📰 Novedades</a>
+              <a href="/novedades">📰 Novedades</a><a href="/desafio">🔥 Desafío</a>
               <a href="/tutoriales">📘 Tutoriales</a>
               <a href="/packs">📦 Packs</a>
               <a href="/cooptube">📺 CoopTube</a>
@@ -1664,7 +1731,7 @@ function navbar(sesion, nNotif, extra, opts) {
         else {
           // fallback mínimo si el script aún no cargó
           var s = document.createElement('script');
-          s.src = '/public/cfm-prefs.js?v=20';
+          s.src = '/public/cfm-prefs.js?v=21';
           s.onload = function(){ if (window.cfmPrefs) window.cfmPrefs.applyAll(); };
           document.head.appendChild(s);
         }
@@ -2952,7 +3019,20 @@ app.get('/user/:username', async (req, res) => {
     // .maybeSingle evita error/colgado si no existe la fila
     let { data: userRow, error: userErr } = await supabase.from('usuarios').select('*').eq('usuario', username).maybeSingle();
     if (userErr) console.error('user profile', userErr);
-    const user = userRow ? mapUser(userRow) : { usuario: username, descripcion: 'Usuario (sin cuenta registrada)', fechaRegistro: '—', seguidores: [], banneado: false, avatarUrl: null, usaAppPc: false, usaAppAndroid: false };
+    const user = userRow ? mapUser(userRow) : { usuario: username, descripcion: 'Usuario (sin cuenta registrada)', fechaRegistro: '—', seguidores: [], banneado: false, avatarUrl: null, usaAppPc: false, usaAppAndroid: false, streakCount: 0, statusText: '', inviteCode: null, invitedBy: null };
+    if (userRow && sesion.name === user.usuario) {
+      try {
+        const code = await ensureInviteCode(user.usuario);
+        if (code) user.inviteCode = code;
+        await touchStreak(user.usuario);
+        const { data: st } = await supabase.from('usuarios').select('streak_count,status_text,invite_code').eq('usuario', user.usuario).maybeSingle();
+        if (st) {
+          user.streakCount = parseInt(st.streak_count, 10) || 0;
+          user.statusText = st.status_text || '';
+          user.inviteCode = st.invite_code || user.inviteCode;
+        }
+      } catch (e) {}
+    }
     if (!user.seguidores) user.seguidores = [];
     if (!Array.isArray(user.seguidores)) user.seguidores = normalizeStringArray(user.seguidores);
     const { data: modsData } = await supabase.from('mods').select('*').eq('autor', username).order('id', { ascending: false });
@@ -3003,7 +3083,9 @@ app.get('/user/:username', async (req, res) => {
                 <button type="submit" class="btn-blue" style="font-size:12px;padding:6px 12px;margin-top:6px;">💾 Guardar biografía</button>
               </form>` : ''}
               ${badgesHtml}
-              <p style="color:#9ca3af;font-size:12px;margin:8px 0 0;">Desde el ${escapeHtml(user.fechaRegistro)} · 👥 ${(user.seguidores||[]).length} seguidores · 📦 ${userMods.length} mods</p>
+              <p style="color:#9ca3af;font-size:12px;margin:8px 0 0;">Desde el ${escapeHtml(user.fechaRegistro)} · 👥 ${(user.seguidores||[]).length} seguidores · 📦 ${userMods.length} mods · 🔥 Racha ${user.streakCount || 0} día${(user.streakCount===1)?'':'s'}</p>
+            ${user.statusText ? `<p style="margin:8px 0 0;color:#fde68a;font-size:14px;">💬 ${escapeHtml(user.statusText)}</p>` : ''}
+            ${user.invitedBy ? `<p style="margin:6px 0 0;color:#9ca3af;font-size:12px;">Invitado por <a href="/user/${escapeHtml(user.invitedBy)}" style="color:#93c5fd;">@${escapeHtml(user.invitedBy)}</a></p>` : ''}
               ${sesion.name === user.usuario ? `
               <form action="/user/${encodeURIComponent(user.usuario)}/avatar" method="POST" enctype="multipart/form-data" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
                 <input type="file" name="avatar" accept="image/png,image/jpeg,image/jpg,image/webp,image/gif" required style="max-width:220px;">
@@ -3061,7 +3143,18 @@ app.get('/unban/:username', async (req, res) => {
 
 
 
-app.post('/user/:username/bio', async (req, res) => {
+app.post('/user/:username/status', async (req, res) => {
+  const sesion = await getSesion(req);
+  const username = req.params.username;
+  if (!sesion.name) return res.redirect('/login');
+  if (sesion.name !== username) return pageError(res, 403, 'Sin permisos', 'Solo tu estado.', sesion, 0);
+  if (sesion.banneado) return pageError(res, 403, 'Cuenta baneada', 'Tu cuenta está baneada.', sesion, 0);
+  const status = cleanText(req.body.status || '').slice(0, 80);
+  try { await supabase.from('usuarios').update({ status_text: status }).eq('usuario', username); } catch (e) { console.error(e); }
+  res.redirect('/user/' + encodeURIComponent(username));
+});
+
+app.post('/user/:username/bio, async (req, res) => {
   const sesion = await getSesion(req);
   const username = req.params.username;
   if (!sesion.name) return res.redirect('/login');
@@ -3639,6 +3732,7 @@ app.post('/comment/:id', async (req, res) => {
       await crearNotif(data.autor, 'comentario', `@${sesion.name} comentó en "${data.titulo}"`, `/mod/${data.id}`);
     }
     await notifyMentions(sesion.name, req.body.ctext || '', `/mod/${data.id}`, `el mod "${data.titulo}"`);
+    try { await bumpDesafio(sesion.name, 'comentar', 1); } catch (e) {}
   }
   res.redirect('/mod/' + req.params.id);
 });
@@ -3650,6 +3744,7 @@ app.get('/register', (req, res) => {
         <label>Usuario:</label><input type="text" name="usuario" required pattern="[a-zA-Z0-9_\\-]{3,20}" title="3-20 caracteres">
         <label>Descripción:</label><input type="text" name="descripcion" required>
         <label>Contraseña (mín. 6 caracteres):</label><input type="password" name="password" required minlength="6">
+        <label>Código de amigo (opcional):</label><input type="text" name="invite" placeholder="CFM-XXXXXX" maxlength="16" style="text-transform:uppercase;">
         <button type="submit" class="btn-red" style="width:100%;">Registrarme</button>
       </form>
       <p style="text-align:center;margin-top:15px;"><a href="/login" style="color:#93c5fd;">¿Ya tienes cuenta?</a></p>
@@ -3676,9 +3771,18 @@ app.post('/register', async (req, res) => {
     const { data: existing } = await supabase.from('usuarios').select('id').eq('usuario', usuario).maybeSingle();
     if (existing) return pageError(res, 400, 'Usuario existente', 'Ese nombre ya está registrado.', null, 0);
     const hash = await bcrypt.hash(password, 10);
+    let invitedBy = null;
+    const inviteIn = String(req.body.invite || '').trim().toUpperCase();
+    if (inviteIn) {
+      try {
+        const { data: inv } = await supabase.from('usuarios').select('usuario').eq('invite_code', inviteIn).maybeSingle();
+        if (inv && inv.usuario && inv.usuario !== usuario) invitedBy = inv.usuario;
+      } catch (e) {}
+    }
+    const myInvite = genInviteCode();
     const insertPayload = {
       usuario, password: hash, descripcion: cleanText(req.body.descripcion || 'Desarrollador').slice(0, 200),
-      fecha_registro: new Date().toLocaleDateString('es-ES'), seguidores: [], banneado: false,
+      fecha_registro: new Date().toLocaleDateString('es-ES'), seguidores: [], banneado: false, invite_code: myInvite, invited_by: invitedBy, streak_count: 1, streak_last: new Date().toISOString().slice(0, 10), status_text: '',
       registro_ip: ip || null, last_ip: ip || null
     };
     let { error } = await supabase.from('usuarios').insert(insertPayload);
@@ -3689,6 +3793,9 @@ app.post('/register', async (req, res) => {
     }
     if (error) throw error;
     setSessionCookie(res, usuario);
+    if (typeof invitedBy !== 'undefined' && invitedBy) {
+      try { await crearNotif(invitedBy, 'follow', '@' + usuario + ' se registro con tu codigo de amigo', '/user/' + encodeURIComponent(usuario)); } catch (e) {}
+    }
     res.redirect('/');
   } catch (e) { console.error(e); res.send('Error al registrar. <a href="/register">Volver</a>'); }
 });
@@ -4374,13 +4481,25 @@ app.get('/discord-webhook-test', async (req, res) => {
 app.get('/config', async (req, res) => {
   const sesion = await getSesion(req);
   const nNotif = await countNotif(sesion.name);
-  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Configuración | Coop Free Mods</title>${estilosCSS}<link rel="stylesheet" href="/public/cfm-snow.css"><link rel="stylesheet" href="/public/cfm-tenor.css"><script src="/public/cfm-prefs.js?v=20"></script><script src="/public/cfm-snow.js?v=2" defer></script><script src="/public/cfm-tenor.js?v=2" defer></script></head><body>
+  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Configuración | Coop Free Mods</title>${estilosCSS}<link rel="stylesheet" href="/public/cfm-snow.css"><link rel="stylesheet" href="/public/cfm-tenor.css"><link rel="stylesheet" href="/public/cfm-themes.css"><script src="/public/cfm-prefs.js?v=21"></script><script src="/public/cfm-snow.js?v=2" defer></script><script src="/public/cfm-tenor.js?v=2" defer></script><script src="/public/cfm-ux.js?v=1" defer></script></head><body>
     ${navbar(sesion, nNotif)}
     <div class="main-container" style="max-width:560px;">
       <div class="form-box" style="margin-top:24px;">
         <h2 style="color:white;margin-top:0;">⚙️ Configuración</h2>
         <p style="color:#9ca3af;font-size:14px;">Opciones especiales en <b>tu navegador</b> (no afectan a otros usuarios).</p>
 
+        <div class="config-row" style="flex-direction:column;align-items:stretch;gap:8px;">
+          <span>
+            <b style="color:white;">Tema de la web</b><br>
+            <span style="color:#9ca3af;font-size:13px;">Oscuro, claro o alto contraste.</span>
+          </span>
+          <select id="optTheme" style="width:100%;max-width:100%;">
+            <option value="dark">Oscuro</option>
+            <option value="light">Claro</option>
+            <option value="contrast">Alto contraste</option>
+          </select>
+        </div>
+        <p style="color:#9ca3af;font-size:12px;margin:0 0 12px;">⌨️ <b>/</b> buscar · <b>H</b> inicio · <b>M</b> mods · <b>C</b> config · <b>G</b> GIF · <b>?</b> ayuda. 🎮 Mando: D-pad foco, A confirmar, B atrás.</p>
         <label class="config-row">
           <span>
             <b style="color:white;">Cursor SM64</b><br>
@@ -4553,6 +4672,7 @@ app.get('/config', async (req, res) => {
     </div>
     <script>
     (function(){
+      var theme = document.getElementById('optTheme');
       var cur = document.getElementById('optCursor');
       var mus = document.getElementById('optMusic');
       var track = document.getElementById('optMusicTrack');
@@ -4639,6 +4759,14 @@ app.get('/config', async (req, res) => {
 
       
       function saveSpecialPrefs() {
+        if (theme) {
+          setPref('cfm_theme', theme.value || 'dark');
+          try {
+            document.documentElement.classList.remove('cfm-theme-light','cfm-theme-contrast');
+            if (theme.value === 'light') document.documentElement.classList.add('cfm-theme-light');
+            if (theme.value === 'contrast') document.documentElement.classList.add('cfm-theme-contrast');
+          } catch (e) {}
+        }
         if (cur) setPref('cfm_cursor', cur.checked ? '1' : '0');
         if (mus) setPref('cfm_music', mus.checked ? '1' : '0');
         if (track) setPref('cfm_music_track', '1');
@@ -4663,7 +4791,7 @@ app.get('/config', async (req, res) => {
         }
         if (window.cfmPrefs) window.cfmPrefs.applyAll();
       }
-      [cur, mus, lst, bgm, clk, auto, extract, track, snow, snowMode, snowAmount, snowSize].forEach(function(el) {
+      [cur, mus, lst, bgm, clk, auto, extract, track, snow, snowMode, snowAmount, snowSize, theme].forEach(function(el) {
         if (!el) return;
         el.addEventListener('change', saveSpecialPrefs);
       });
@@ -4741,6 +4869,7 @@ app.get('/config', async (req, res) => {
         return null;
       }
       function loadChecks() {
+        if (theme) theme.value = getPref('cfm_theme') || 'dark';
         cur.checked = getPref('cfm_cursor') === '1';
         mus.checked = getPref('cfm_music') === '1';
         lst.checked = getPref('cfm_list_view') === '1';
@@ -7910,6 +8039,75 @@ async function cfmGifSearchHandler(req, res) {
 }
 app.get('/api/gifs', cfmGifSearchHandler);
 app.get('/api/tenor', cfmGifSearchHandler);
+
+
+app.get('/desafio', async (req, res) => {
+  const sesion = await getSesion(req);
+  const nNotif = await countNotif(sesion.name);
+  if (sesion.name) { try { await touchStreak(sesion.name); } catch (e) {} }
+  const d = await getDesafioSemana();
+  let prog = null;
+  if (sesion.name && d && d.semana_id) {
+    try {
+      const { data } = await supabase.from('desafio_progreso').select('*').eq('usuario', sesion.name).eq('semana_id', d.semana_id).maybeSingle();
+      prog = data;
+    } catch (e) {}
+  }
+  const meta = d ? (parseInt(d.meta_valor, 10) || 1) : 1;
+  const cur = prog ? (prog.progreso || 0) : 0;
+  const done = prog && prog.completado;
+  const tipos = { visitar: 'Entrar a la web', comentar: 'Comentar', publicar_mod: 'Publicar mods', descargar: 'Descargar mods' };
+  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Desafío de la semana | Coop Free Mods</title>${estilosCSS}</head><body>
+    ${navbar(sesion, nNotif)}
+    <div class="main-container" style="max-width:640px;">
+      <h2 style="color:#fff;">🔥 Desafío de la semana</h2>
+      ${d ? `<div class="info-box">
+        <h3 style="margin-top:0;color:#fde68a;">${escapeHtml(d.titulo || '')}</h3>
+        <p style="color:#d1d5db;">${escapeHtml(d.descripcion || '')}</p>
+        <p style="color:#9ca3af;font-size:13px;">Objetivo: <b style="color:#fff;">${escapeHtml(tipos[d.meta_tipo] || d.meta_tipo)}</b> × ${meta}
+        · Semana <code>${escapeHtml(d.semana_id || '')}</code></p>
+        ${sesion.name ? `<div style="margin-top:12px;">
+          <div style="background:#0f1115;border-radius:8px;height:12px;overflow:hidden;border:1px solid #2d3139;">
+            <div style="height:100%;width:${Math.min(100, Math.round(cur/meta*100))}%;background:linear-gradient(90deg,#e11d48,#f59e0b);"></div>
+          </div>
+          <p style="color:#e5e7eb;font-size:14px;margin:8px 0 0;">Progreso: <b>${cur}/${meta}</b> ${done ? '✅ Completado' : ''}</p>
+        </div>` : `<p style="color:#93c5fd;"><a href="/login">Iniciá sesión</a> para participar.</p>`}
+      </div>` : `<p style="color:#fbbf24;">No hay desafío cargado. Ejecutá el SQL supabase-racha-desafio-invite.sql</p>`}
+      ${sesion.esMod ? `<div class="form-box" style="margin-top:20px;"><h3 style="color:#fff;margin-top:0;">Mod: editar desafío</h3>
+        <form method="POST" action="/desafio/editar">
+          <label>Título</label><input name="titulo" required value="${escapeHtml((d && d.titulo) || '')}">
+          <label>Descripción</label><textarea name="descripcion" rows="3" required>${escapeHtml((d && d.descripcion) || '')}</textarea>
+          <label>Tipo de meta</label>
+          <select name="meta_tipo">
+            <option value="visitar" ${(d&&d.meta_tipo==='visitar')?'selected':''}>Visitas (entrar a la web)</option>
+            <option value="comentar" ${(d&&d.meta_tipo==='comentar')?'selected':''}>Comentarios</option>
+            <option value="publicar_mod" ${(d&&d.meta_tipo==='publicar_mod')?'selected':''}>Publicar mods</option>
+            <option value="descargar" ${(d&&d.meta_tipo==='descargar')?'selected':''}>Descargas</option>
+          </select>
+          <label>Cantidad objetivo</label><input type="number" name="meta_valor" min="1" max="100" value="${meta}">
+          <button class="btn-red" type="submit">Guardar desafío (nueva semana)</button>
+        </form></div>` : ''}
+    </div>
+  </body></html>`);
+});
+app.post('/desafio/editar', async (req, res) => {
+  const sesion = await getSesion(req);
+  if (!sesion.esMod) return pageError(res, 403, 'Solo mods', 'No permitido.', sesion, 0);
+  const titulo = cleanText(req.body.titulo || '').slice(0, 80) || 'Desafío de la semana';
+  const descripcion = cleanText(req.body.descripcion || '').slice(0, 400);
+  const meta_tipo = ['visitar','comentar','publicar_mod','descargar'].includes(req.body.meta_tipo) ? req.body.meta_tipo : 'visitar';
+  const meta_valor = Math.min(100, Math.max(1, parseInt(req.body.meta_valor, 10) || 1));
+  const semana_id = new Date().toISOString().slice(0, 10) + '-W';
+  try {
+    await supabase.from('desafio_semana').upsert({
+      id: 1, titulo, descripcion, meta_tipo, meta_valor, semana_id,
+      updated_at: new Date().toISOString(), updated_by: sesion.name
+    });
+  } catch (e) {
+    return pageError(res, 500, 'Error', '¿Ejecutaste el SQL de desafio_semana?', sesion, 0);
+  }
+  res.redirect('/desafio');
+});
 
 app.use(async (req, res) => {
   try {
