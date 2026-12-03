@@ -368,7 +368,7 @@ function shareBarHtml(kind, id) {
   return '<button type="button" class="btn-gray" style="font-size:13px;padding:6px 12px;" data-path="' +
     escapeHtml(path) + '" data-code="' + escapeHtml(code) + '" onclick="cfmCopyShare(this)">🔗 Compartir</button>';
 }
-const SHARE_HINT = '<p class="cfm-share-hint">💡 Links internos: <code>/mod/12</code>, <code>[foro:3]</code>, <code>[video:5]</code>. También podés usar el botón <b>GIF</b> (Tenor) o pegar un link de Tenor.</p>';
+const SHARE_HINT = '<p class="cfm-share-hint">💡 Links internos: <code>/mod/12</code>, <code>[foro:3]</code>, <code>[video:5]</code>. También podés usar el botón <b>GIF</b> (GIPHY) o pegar un link de GIPHY/Tenor.</p>';
 const CFM_SHARE_SCRIPT = '<script>function cfmCopyShare(btn){try{var path=btn.getAttribute("data-path")||"";var code=btn.getAttribute("data-code")||"";var url=(location.origin||"")+path;var text=url+(code?"\\n"+code:"");if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){var o=btn.textContent;btn.textContent="✅ Copiado";setTimeout(function(){btn.textContent=o},1600)}).catch(function(){prompt("Copiá este link:",text)})}else{prompt("Copiá este link:",text)}}catch(e){}}</script>';
 
 function siteBaseUrl(req) {
@@ -1303,7 +1303,7 @@ function navbar(sesion, nNotif, extra, opts) {
 #cfm-android-bar .cfm-ab-brand{color:#fff;font-weight:800;font-size:13px;margin-left:4px}
 </style>
 
-<link rel="stylesheet" href="/public/cfm-snow.css"><link rel="stylesheet" href="/public/cfm-tenor.css"><script src="/public/cfm-prefs.js?v=20"></script><script src="/public/cfm-snow.js?v=2" defer></script><script src="/public/cfm-tenor.js?v=1" defer></script>${CFM_SHARE_SCRIPT}
+<link rel="stylesheet" href="/public/cfm-snow.css"><link rel="stylesheet" href="/public/cfm-tenor.css"><script src="/public/cfm-prefs.js?v=20"></script><script src="/public/cfm-snow.js?v=2" defer></script><script src="/public/cfm-tenor.js?v=2" defer></script>${CFM_SHARE_SCRIPT}
 <script>
 (function(){
   var KEY = 'cfm_cola_v1';
@@ -4374,7 +4374,7 @@ app.get('/discord-webhook-test', async (req, res) => {
 app.get('/config', async (req, res) => {
   const sesion = await getSesion(req);
   const nNotif = await countNotif(sesion.name);
-  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Configuración | Coop Free Mods</title>${estilosCSS}<link rel="stylesheet" href="/public/cfm-snow.css"><link rel="stylesheet" href="/public/cfm-tenor.css"><script src="/public/cfm-prefs.js?v=20"></script><script src="/public/cfm-snow.js?v=2" defer></script><script src="/public/cfm-tenor.js?v=1" defer></script></head><body>
+  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Configuración | Coop Free Mods</title>${estilosCSS}<link rel="stylesheet" href="/public/cfm-snow.css"><link rel="stylesheet" href="/public/cfm-tenor.css"><script src="/public/cfm-prefs.js?v=20"></script><script src="/public/cfm-snow.js?v=2" defer></script><script src="/public/cfm-tenor.js?v=2" defer></script></head><body>
     ${navbar(sesion, nNotif)}
     <div class="main-container" style="max-width:560px;">
       <div class="form-box" style="margin-top:24px;">
@@ -7873,47 +7873,54 @@ app.use(async (req, res) => {
 });
 
 
-// Tenor GIF search proxy (requiere TENOR_API_KEY en Vercel)
-app.get('/api/tenor', async (req, res) => {
+// GIPHY GIF search proxy (requiere GIPHY_API_KEY en Vercel)
+// También responde en /api/tenor por compatibilidad con el JS viejo
+async function cfmGifSearchHandler(req, res) {
   try {
     const q = String(req.query.q || '').trim().slice(0, 64);
     const limit = Math.min(48, Math.max(1, parseInt(req.query.limit, 10) || 24));
-    const key = process.env.TENOR_API_KEY || process.env.TENOR_KEY || '';
+    const key = process.env.GIPHY_API_KEY || process.env.GIPHY_KEY || process.env.TENOR_API_KEY || '';
     if (!key) {
       return res.status(200).json({
         results: [],
-        error: 'Falta TENOR_API_KEY en Vercel. Podés pegar un link de Tenor en el comentario igual.'
+        error: 'Falta GIPHY_API_KEY en Vercel. Creá una en developers.giphy.com y pegala en Environment Variables.'
       });
     }
     if (!q) return res.json({ results: [] });
-    const url = 'https://tenor.googleapis.com/v2/search?q=' + encodeURIComponent(q) +
-      '&key=' + encodeURIComponent(key) +
+    const url = 'https://api.giphy.com/v1/gifs/search?api_key=' + encodeURIComponent(key) +
+      '&q=' + encodeURIComponent(q) +
       '&limit=' + limit +
-      '&media_filter=gif,tinygif&contentfilter=medium&client_key=coop_free_mods';
+      '&rating=pg-13&lang=es&bundle=messaging_non_clips';
     const r = await fetch(url);
     if (!r.ok) {
       const t = await r.text().catch(() => '');
-      console.error('tenor', r.status, t.slice(0, 200));
-      return res.status(200).json({ results: [], error: 'Tenor respondió ' + r.status });
+      console.error('giphy', r.status, t.slice(0, 200));
+      return res.status(200).json({ results: [], error: 'Giphy respondió ' + r.status });
     }
     const data = await r.json();
-    const results = (data.results || []).map(item => {
-      const mf = item.media_formats || {};
-      const gif = (mf.gif && mf.gif.url) || (mf.mediumgif && mf.mediumgif.url) || (mf.tinygif && mf.tinygif.url) || '';
-      const preview = (mf.tinygif && mf.tinygif.url) || (mf.nanogif && mf.nanogif.url) || gif;
+    const results = (data.data || []).map(item => {
+      const images = item.images || {};
+      const original = (images.original && images.original.url) || '';
+      const downsized = (images.downsized && images.downsized.url) ||
+        (images.downsized_medium && images.downsized_medium.url) || original;
+      const preview = (images.fixed_width_small && images.fixed_width_small.url) ||
+        (images.preview_gif && images.preview_gif.url) ||
+        (images.fixed_height_small && images.fixed_height_small.url) || downsized;
       return {
         id: item.id,
-        title: item.title || item.content_description || 'GIF',
-        url: gif,
+        title: item.title || 'GIF',
+        url: downsized || original,
         preview: preview
       };
     }).filter(x => x.url && isSafeGifUrl(x.url));
-    res.json({ results });
+    res.json({ results, provider: 'giphy' });
   } catch (e) {
-    console.error('api/tenor', e);
+    console.error('api/gifs', e);
     res.status(200).json({ results: [], error: 'Error de búsqueda' });
   }
-});
+}
+app.get('/api/gifs', cfmGifSearchHandler);
+app.get('/api/tenor', cfmGifSearchHandler);
 
 
 module.exports = app;
