@@ -3154,7 +3154,7 @@ app.post('/user/:username/status', async (req, res) => {
   res.redirect('/user/' + encodeURIComponent(username));
 });
 
-app.post('/user/:username/bio, async (req, res) => {
+app.post('/user/:username/bio', async (req, res) => {
   const sesion = await getSesion(req);
   const username = req.params.username;
   if (!sesion.name) return res.redirect('/login');
