@@ -1588,7 +1588,7 @@ function navbar(sesion, nNotif, extra, opts) {
               <a href="/autores">⭐ Autores</a>
               <a href="/eventos">📅 Eventos</a>
               <a href="/logros">🏅 Logros</a>
-              <a href="/novedades">📰 Novedades</a><a href="/desafio">🔥 Desafío</a>
+              <a href="/novedades">📰 Novedades</a><a href="/desafio">🔥 Desafío</a><a href="/hall-of-fame">🏆 Hall of Fame</a><a href="/radio">📻 Radio</a>
               <a href="/tutoriales">📘 Tutoriales</a>
               <a href="/packs">📦 Packs</a>
               <a href="/cooptube">📺 CoopTube</a>
@@ -1615,6 +1615,8 @@ function navbar(sesion, nNotif, extra, opts) {
         <a href="/eventos">📅 Eventos</a>
         <a href="/logros">🏅 Logros</a>
         <a href="/novedades">📰 Novedades</a>
+        <a href="/hall-of-fame">🏆 Hall of Fame</a>
+        <a href="/radio">📻 Radio</a>
         <a href="/tutoriales">📘 Tutoriales</a>
         <a href="/packs">📦 Packs</a>
         <a href="/cooptube">📺 CoopTube</a>
@@ -8040,6 +8042,213 @@ async function cfmGifSearchHandler(req, res) {
 app.get('/api/gifs', cfmGifSearchHandler);
 app.get('/api/tenor', cfmGifSearchHandler);
 
+
+
+// —— Hall of Fame ——
+app.get('/hall-of-fame', async (req, res) => {
+  const sesion = await getSesion(req);
+  const nNotif = await countNotif(sesion.name);
+  let rows = [];
+  let sqlHint = '';
+  try {
+    const { data, error } = await supabase.from('hall_of_fame').select('*').order('orden', { ascending: true }).order('id', { ascending: true });
+    if (error) sqlHint = 'Ejecutá <code>supabase-hall-radio.sql</code> en Supabase.';
+    else rows = data || [];
+  } catch (e) {
+    sqlHint = 'Ejecutá <code>supabase-hall-radio.sql</code> en Supabase.';
+  }
+  const list = rows.length ? rows.map(r => {
+    const who = r.usuario
+      ? `<a href="/user/${escapeHtml(r.usuario)}" style="color:#93c5fd;">@${escapeHtml(r.usuario)}</a>`
+      : '';
+    const del = sesion.esMod
+      ? `<a href="/hall-of-fame/borrar/${r.id}" class="btn-delete" onclick="return confirm('¿Borrar esta entrada?')">Eliminar</a>`
+      : '';
+    return `<div class="info-box" style="display:flex;gap:14px;align-items:flex-start;">
+      <div style="font-size:36px;line-height:1;">${escapeHtml(r.icono || '🏆')}</div>
+      <div style="flex:1;min-width:0;">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <h3 style="margin:0;color:#fff;">${escapeHtml(r.titulo || '')}</h3>
+          ${r.anio ? `<span class="tag-version">${escapeHtml(r.anio)}</span>` : ''}
+          ${del}
+        </div>
+        <p style="color:#d1d5db;margin:8px 0 0;">${escapeHtml(r.descripcion || '')}</p>
+        ${who ? `<p style="margin:6px 0 0;font-size:13px;color:#9ca3af;">Perfil: ${who}</p>` : ''}
+      </div>
+    </div>`;
+  }).join('') : `<p style="color:#9ca3af;">Todavía no hay entradas.${sqlHint ? ' ' + sqlHint : ''}</p>`;
+
+  const formMod = sesion.esMod ? `<div class="form-box" style="margin-top:20px;">
+    <h3 style="color:#fff;margin-top:0;">Agregar al Hall of Fame</h3>
+    <form method="POST" action="/hall-of-fame/nueva">
+      <label>Título</label><input name="titulo" required maxlength="80" placeholder="Nombre o hito">
+      <label>Descripción</label><textarea name="descripcion" rows="3" required maxlength="500"></textarea>
+      <label>Usuario de la web (opcional, sin @)</label><input name="usuario" maxlength="32" placeholder="SuperAaron64">
+      <label>Año / época</label><input name="anio" maxlength="20" placeholder="2025">
+      <label>Icono (emoji)</label><input name="icono" maxlength="8" value="🏆">
+      <label>Orden (menor = más arriba)</label><input type="number" name="orden" value="100">
+      <button type="submit" class="btn-red">Publicar</button>
+    </form>
+  </div>` : '';
+
+  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Hall of Fame | Coop Free Mods</title>${estilosCSS}</head><body>
+    ${navbar(sesion, nNotif)}
+    <div class="main-container" style="max-width:720px;">
+      <h2 style="color:#fff;margin-bottom:6px;">🏆 Hall of Fame</h2>
+      <p style="color:#9ca3af;margin-top:0;">Personas e hitos que marcaron Coop Free Mods y la escena SM64 Co-op.</p>
+      ${sqlHint ? `<p style="color:#fbbf24;font-size:13px;">⚠️ ${sqlHint}</p>` : ''}
+      ${list}
+      ${formMod}
+    </div>
+  </body></html>`);
+});
+
+app.post('/hall-of-fame/nueva', async (req, res) => {
+  const sesion = await getSesion(req);
+  if (!sesion.esMod) return pageError(res, 403, 'Solo mods', 'No permitido.', sesion, 0);
+  const titulo = cleanText(req.body.titulo || '').slice(0, 80);
+  const descripcion = cleanText(req.body.descripcion || '').slice(0, 500);
+  const usuario = cleanText(req.body.usuario || '').replace(/^@/, '').slice(0, 32) || null;
+  const anio = cleanText(req.body.anio || '').slice(0, 20);
+  const icono = String(req.body.icono || '🏆').slice(0, 8);
+  const orden = Math.min(9999, Math.max(0, parseInt(req.body.orden, 10) || 100));
+  if (!titulo || !descripcion) return pageError(res, 400, 'Datos', 'Título y descripción obligatorios.', sesion, 0);
+  try {
+    await supabase.from('hall_of_fame').insert({
+      titulo, descripcion, usuario, anio, icono, orden, created_by: sesion.name
+    });
+  } catch (e) {
+    return pageError(res, 500, 'Error', '¿Tabla hall_of_fame creada? Ejecutá supabase-hall-radio.sql', sesion, 0);
+  }
+  res.redirect('/hall-of-fame');
+});
+
+app.get('/hall-of-fame/borrar/:id', async (req, res) => {
+  const sesion = await getSesion(req);
+  if (!sesion.esMod) return pageError(res, 403, 'Solo mods', 'No permitido.', sesion, 0);
+  const id = parseInt(req.params.id, 10);
+  if (id) await supabase.from('hall_of_fame').delete().eq('id', id);
+  res.redirect('/hall-of-fame');
+});
+
+// —— Radio CFM ——
+app.get('/radio', async (req, res) => {
+  const sesion = await getSesion(req);
+  const nNotif = await countNotif(sesion.name);
+  let tracks = [];
+  let sqlHint = '';
+  try {
+    const { data, error } = await supabase.from('radio_tracks').select('*').order('created_at', { ascending: false }).limit(100);
+    if (error) sqlHint = 'Ejecutá <code>supabase-hall-radio.sql</code> en Supabase.';
+    else tracks = data || [];
+  } catch (e) {
+    sqlHint = 'Ejecutá <code>supabase-hall-radio.sql</code> en Supabase.';
+  }
+
+  const firstId = tracks[0] && tracks[0].youtube_id ? tracks[0].youtube_id : '';
+  const player = firstId
+    ? `<div style="position:relative;padding-bottom:56.25%;height:0;overflow:hidden;border-radius:12px;border:1px solid #2d3139;margin-bottom:16px;">
+        <iframe id="cfm-radio-frame" src="https://www.youtube.com/embed/${escapeHtml(firstId)}?rel=0" title="Radio CFM" style="position:absolute;inset:0;width:100%;height:100%;border:0;" allow="accelerometer;autoplay;clipboard-write;encrypted-media;gyroscope;picture-in-picture" allowfullscreen></iframe>
+      </div>`
+    : `<div class="info-box" style="text-align:center;color:#9ca3af;">No hay temas todavía. ¡Agregá el primero!</div>`;
+
+  const playlist = tracks.map((t, i) => {
+    const del = (sesion.esMod || (sesion.name && sesion.name === t.added_by))
+      ? `<a href="/radio/borrar/${t.id}" class="btn-delete" onclick="return confirm('¿Quitar de la radio?')">Quitar</a>`
+      : '';
+    return `<button type="button" class="cfm-radio-item" data-yt="${escapeHtml(t.youtube_id)}" style="display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:#12151c;border:1px solid #2d3139;border-radius:10px;padding:10px 12px;margin:0 0 8px;cursor:pointer;color:inherit;">
+      <img src="https://i.ytimg.com/vi/${escapeHtml(t.youtube_id)}/hqdefault.jpg" alt="" width="80" height="45" style="border-radius:6px;object-fit:cover;flex-shrink:0;">
+      <span style="flex:1;min-width:0;">
+        <span style="display:block;color:#fff;font-weight:700;font-size:14px;">${escapeHtml(t.titulo)}</span>
+        <span style="display:block;color:#9ca3af;font-size:12px;">${escapeHtml(t.artista || 'Radio CFM')}${t.added_by ? ' · @' + escapeHtml(t.added_by) : ''}</span>
+      </span>
+      ${del}
+    </button>`;
+  }).join('') || '';
+
+  const canAdd = sesion.name && !sesion.banneado;
+  const formAdd = canAdd ? `<div class="form-box" style="margin-top:18px;">
+    <h3 style="color:#fff;margin-top:0;">➕ Agregar a la radio</h3>
+    <form method="POST" action="/radio/nueva">
+      <label>Título</label><input name="titulo" required maxlength="100" placeholder="Nombre de la canción / track">
+      <label>Artista / nota (opcional)</label><input name="artista" maxlength="80" placeholder="OST SM64, remix, etc.">
+      <label>Link de YouTube</label><input name="youtube_url" required placeholder="https://www.youtube.com/watch?v=...">
+      <button type="submit" class="btn-red">Agregar</button>
+    </form>
+    <p style="color:#6b7280;font-size:12px;margin:8px 0 0;">Solo YouTube. La música de fondo de la web es aparte (Config).</p>
+  </div>` : `<p style="color:#93c5fd;margin-top:16px;"><a href="/login">Iniciá sesión</a> para agregar temas.</p>`;
+
+  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Radio CFM | Coop Free Mods</title>${estilosCSS}
+  <style>
+    .cfm-radio-item:hover { border-color: #e11d48 !important; }
+    .cfm-radio-item.is-playing { border-color: #f59e0b !important; box-shadow: 0 0 0 1px #f59e0b; }
+  </style>
+  </head><body>
+    ${navbar(sesion, nNotif)}
+    <div class="main-container" style="max-width:720px;">
+      <h2 style="color:#fff;margin-bottom:6px;">📻 Radio CFM</h2>
+      <p style="color:#9ca3af;margin-top:0;">Playlist de la comunidad (OST, remixes, vibes SM64). Tocá un tema de la lista.</p>
+      ${sqlHint ? `<p style="color:#fbbf24;font-size:13px;">⚠️ ${sqlHint}</p>` : ''}
+      ${player}
+      <h3 style="color:#e5e7eb;">Playlist</h3>
+      <div id="cfm-radio-list">${playlist}</div>
+      ${formAdd}
+    </div>
+    <script>
+    (function(){
+      var frame = document.getElementById('cfm-radio-frame');
+      var list = document.getElementById('cfm-radio-list');
+      if (!list) return;
+      list.addEventListener('click', function(e){
+        var btn = e.target.closest('.cfm-radio-item');
+        if (!btn) return;
+        if (e.target.closest('a')) return;
+        var id = btn.getAttribute('data-yt');
+        if (!id || !frame) return;
+        frame.src = 'https://www.youtube.com/embed/' + id + '?rel=0&autoplay=1';
+        list.querySelectorAll('.cfm-radio-item').forEach(function(x){ x.classList.remove('is-playing'); });
+        btn.classList.add('is-playing');
+      });
+    })();
+    </script>
+  </body></html>`);
+});
+
+app.post('/radio/nueva', async (req, res) => {
+  const sesion = await getSesion(req);
+  if (!sesion.name) return res.redirect('/login');
+  if (sesion.banneado) return pageError(res, 403, 'Baneado', 'No podés agregar temas.', sesion, 0);
+  if (!rateLimit('radio:' + sesion.name, 8000)) return pageError(res, 429, 'Esperá', 'Agregá otro tema en unos segundos.', sesion, 0);
+  const titulo = cleanText(req.body.titulo || '').slice(0, 100);
+  const artista = cleanText(req.body.artista || '').slice(0, 80);
+  const youtube_url = String(req.body.youtube_url || '').trim();
+  const youtube_id = extractYoutubeId(youtube_url);
+  if (!titulo || !youtube_id) return pageError(res, 400, 'Datos', 'Título y link de YouTube válidos son obligatorios.', sesion, 0);
+  try {
+    await supabase.from('radio_tracks').insert({
+      titulo, artista, youtube_url, youtube_id, added_by: sesion.name
+    });
+  } catch (e) {
+    return pageError(res, 500, 'Error', '¿Tabla radio_tracks creada? Ejecutá supabase-hall-radio.sql', sesion, 0);
+  }
+  res.redirect('/radio');
+});
+
+app.get('/radio/borrar/:id', async (req, res) => {
+  const sesion = await getSesion(req);
+  if (!sesion.name) return res.redirect('/login');
+  const id = parseInt(req.params.id, 10);
+  if (!id) return res.redirect('/radio');
+  try {
+    const { data } = await supabase.from('radio_tracks').select('added_by').eq('id', id).maybeSingle();
+    if (!data) return res.redirect('/radio');
+    if (!sesion.esMod && data.added_by !== sesion.name) {
+      return pageError(res, 403, 'Sin permisos', 'Solo el autor o un mod puede quitar el tema.', sesion, 0);
+    }
+    await supabase.from('radio_tracks').delete().eq('id', id);
+  } catch (e) {}
+  res.redirect('/radio');
+});
 
 app.get('/desafio', async (req, res) => {
   const sesion = await getSesion(req);
