@@ -8051,9 +8051,51 @@ app.get('/api/loader/ping', (req, res) => {
   });
 });
 
+function loaderModPublicUrl(archivoPath) {
+  const p = String(archivoPath || '').trim();
+  if (!p) return null;
+  if (/^https?:\/\//i.test(p)) return p;
+  try {
+    const { data } = supabase.storage.from('mods-files').getPublicUrl(p);
+    return (data && data.publicUrl) || null;
+  } catch (e) {
+    return null;
+  }
+}
+function mapLoaderMod(row) {
+  if (!row) return null;
+  const imgs = Array.isArray(row.rutas_imagenes) ? row.rutas_imagenes : [];
+  const fileUrl = loaderModPublicUrl(row.archivo_path);
+  const externalUrl = row.enlace_externo || null;
+  let tags = row.tags;
+  if (typeof tags === 'string') {
+    try { tags = JSON.parse(tags); } catch (e) { tags = []; }
+  }
+  if (!Array.isArray(tags)) tags = [];
+  return {
+    id: row.id,
+    title: row.titulo,
+    description: String(row.descripcion || '').slice(0, 400),
+    author: row.autor,
+    category: row.categoria || 'Otros',
+    version: row.version || '',
+    downloads: row.descargas || 0,
+    likes: row.likes || 0,
+    thumbnail: imgs[0] || null,
+    images: imgs.slice(0, 4),
+    fileUrl,
+    externalUrl,
+    tags: tags.map(String).filter(Boolean).slice(0, 12),
+    collaborators: Array.isArray(row.colaboradores) ? row.colaboradores : [],
+    createdAt: row.fecha_creacion || row.created_at || null,
+    webUrl: 'https://coop-free-mods.vercel.app/mod/' + row.id,
+    downloadable: !!(fileUrl || externalUrl)
+  };
+}
+
 app.get('/api/loader/mods', async (req, res) => {
   try {
-    const q = String(req.query.q || '').trim().toLowerCase();
+    const q = String(req.query.q || '').trim();
     const cat = String(req.query.categoria || req.query.category || '').trim();
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 30));
@@ -8061,13 +8103,12 @@ app.get('/api/loader/mods', async (req, res) => {
     const to = from + limit - 1;
 
     let query = supabase.from('mods').select(
-      'id,titulo,descripcion,autor,categoria,version,descargas,likes,rutas_imagenes,archivo_url,enlace_externo,created_at,tags,colaboradores',
+      'id,titulo,descripcion,autor,categoria,version,descargas,likes,rutas_imagenes,archivo_path,enlace_externo,fecha_creacion,tags,colaboradores',
       { count: 'exact' }
     );
 
     if (cat) query = query.eq('categoria', cat);
     if (q) {
-      // búsqueda simple por título (ilike)
       query = query.ilike('titulo', '%' + q.replace(/%/g, '') + '%');
     }
     query = query.order('descargas', { ascending: false }).range(from, to);
@@ -8078,35 +8119,8 @@ app.get('/api/loader/mods', async (req, res) => {
       return res.status(500).json({ error: 'db', message: error.message });
     }
 
-    const mods = (data || []).map(row => {
-      const imgs = Array.isArray(row.rutas_imagenes) ? row.rutas_imagenes : [];
-      return {
-        id: row.id,
-        title: row.titulo,
-        description: (row.descripcion || '').slice(0, 400),
-        author: row.autor,
-        category: row.categoria || 'Otros',
-        version: row.version || '',
-        downloads: row.descargas || 0,
-        likes: row.likes || 0,
-        thumbnail: imgs[0] || null,
-        images: imgs.slice(0, 4),
-        fileUrl: row.archivo_url || null,
-        externalUrl: row.enlace_externo || null,
-        tags: Array.isArray(row.tags) ? row.tags : [],
-        collaborators: Array.isArray(row.colaboradores) ? row.colaboradores : [],
-        createdAt: row.created_at || null,
-        webUrl: 'https://coop-free-mods.vercel.app/mod/' + row.id,
-        downloadable: !!(row.archivo_url || row.enlace_externo)
-      };
-    });
-
-    res.json({
-      page,
-      limit,
-      total: count || mods.length,
-      mods
-    });
+    const mods = (data || []).map(mapLoaderMod).filter(Boolean);
+    res.json({ page, limit, total: count || mods.length, mods });
   } catch (e) {
     console.error('api/loader/mods', e);
     res.status(500).json({ error: 'server' });
@@ -8119,26 +8133,7 @@ app.get('/api/loader/mod/:id', async (req, res) => {
     if (!id) return res.status(400).json({ error: 'id' });
     const { data: row, error } = await supabase.from('mods').select('*').eq('id', id).maybeSingle();
     if (error || !row) return res.status(404).json({ error: 'not_found' });
-    const imgs = Array.isArray(row.rutas_imagenes) ? row.rutas_imagenes : [];
-    res.json({
-      id: row.id,
-      title: row.titulo,
-      description: row.descripcion || '',
-      author: row.autor,
-      category: row.categoria || 'Otros',
-      version: row.version || '',
-      downloads: row.descargas || 0,
-      likes: row.likes || 0,
-      thumbnail: imgs[0] || null,
-      images: imgs,
-      fileUrl: row.archivo_url || null,
-      externalUrl: row.enlace_externo || null,
-      tags: Array.isArray(row.tags) ? row.tags : [],
-      collaborators: Array.isArray(row.colaboradores) ? row.colaboradores : [],
-      createdAt: row.created_at || null,
-      webUrl: 'https://coop-free-mods.vercel.app/mod/' + row.id,
-      downloadable: !!(row.archivo_url || row.enlace_externo)
-    });
+    res.json(mapLoaderMod(row));
   } catch (e) {
     res.status(500).json({ error: 'server' });
   }
