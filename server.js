@@ -8039,6 +8039,126 @@ async function cfmGifSearchHandler(req, res) {
     res.status(200).json({ results: [], error: 'Error de búsqueda' });
   }
 }
+
+// —— API para CFM Loader (app de escritorio) ——
+app.get('/api/loader/ping', (req, res) => {
+  res.json({
+    ok: true,
+    name: 'Coop Free Mods',
+    version: 1,
+    web: 'https://coop-free-mods.vercel.app',
+    discord: 'https://discord.gg/RAbR6xBpcR'
+  });
+});
+
+app.get('/api/loader/mods', async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const cat = String(req.query.categoria || req.query.category || '').trim();
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 30));
+    const from = (page - 1) * limit;
+    const to = from + limit - 1;
+
+    let query = supabase.from('mods').select(
+      'id,titulo,descripcion,autor,categoria,version,descargas,likes,rutas_imagenes,archivo_url,enlace_externo,created_at,tags,colaboradores',
+      { count: 'exact' }
+    );
+
+    if (cat) query = query.eq('categoria', cat);
+    if (q) {
+      // búsqueda simple por título (ilike)
+      query = query.ilike('titulo', '%' + q.replace(/%/g, '') + '%');
+    }
+    query = query.order('descargas', { ascending: false }).range(from, to);
+
+    const { data, error, count } = await query;
+    if (error) {
+      console.error('loader mods', error);
+      return res.status(500).json({ error: 'db', message: error.message });
+    }
+
+    const mods = (data || []).map(row => {
+      const imgs = Array.isArray(row.rutas_imagenes) ? row.rutas_imagenes : [];
+      return {
+        id: row.id,
+        title: row.titulo,
+        description: (row.descripcion || '').slice(0, 400),
+        author: row.autor,
+        category: row.categoria || 'Otros',
+        version: row.version || '',
+        downloads: row.descargas || 0,
+        likes: row.likes || 0,
+        thumbnail: imgs[0] || null,
+        images: imgs.slice(0, 4),
+        fileUrl: row.archivo_url || null,
+        externalUrl: row.enlace_externo || null,
+        tags: Array.isArray(row.tags) ? row.tags : [],
+        collaborators: Array.isArray(row.colaboradores) ? row.colaboradores : [],
+        createdAt: row.created_at || null,
+        webUrl: 'https://coop-free-mods.vercel.app/mod/' + row.id,
+        downloadable: !!(row.archivo_url || row.enlace_externo)
+      };
+    });
+
+    res.json({
+      page,
+      limit,
+      total: count || mods.length,
+      mods
+    });
+  } catch (e) {
+    console.error('api/loader/mods', e);
+    res.status(500).json({ error: 'server' });
+  }
+});
+
+app.get('/api/loader/mod/:id', async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (!id) return res.status(400).json({ error: 'id' });
+    const { data: row, error } = await supabase.from('mods').select('*').eq('id', id).maybeSingle();
+    if (error || !row) return res.status(404).json({ error: 'not_found' });
+    const imgs = Array.isArray(row.rutas_imagenes) ? row.rutas_imagenes : [];
+    res.json({
+      id: row.id,
+      title: row.titulo,
+      description: row.descripcion || '',
+      author: row.autor,
+      category: row.categoria || 'Otros',
+      version: row.version || '',
+      downloads: row.descargas || 0,
+      likes: row.likes || 0,
+      thumbnail: imgs[0] || null,
+      images: imgs,
+      fileUrl: row.archivo_url || null,
+      externalUrl: row.enlace_externo || null,
+      tags: Array.isArray(row.tags) ? row.tags : [],
+      collaborators: Array.isArray(row.colaboradores) ? row.colaboradores : [],
+      createdAt: row.created_at || null,
+      webUrl: 'https://coop-free-mods.vercel.app/mod/' + row.id,
+      downloadable: !!(row.archivo_url || row.enlace_externo)
+    });
+  } catch (e) {
+    res.status(500).json({ error: 'server' });
+  }
+});
+
+app.get('/api/loader/categories', async (req, res) => {
+  try {
+    const { data } = await supabase.from('mods').select('categoria');
+    const set = {};
+    (data || []).forEach(r => {
+      const c = r.categoria || 'Otros';
+      set[c] = (set[c] || 0) + 1;
+    });
+    const categories = Object.keys(set).sort().map(name => ({ name, count: set[name] }));
+    res.json({ categories });
+  } catch (e) {
+    res.json({ categories: [] });
+  }
+});
+
 app.get('/api/gifs', cfmGifSearchHandler);
 app.get('/api/tenor', cfmGifSearchHandler);
 
