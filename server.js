@@ -2638,18 +2638,29 @@ app.get('/mods', async (req, res) => {
 });
 
 app.get('/top', async (req, res) => {
+  let sesion = { name: null, banneado: false, esMod: false, superAdmin: false };
+  let nNotif = 0;
   try {
-    const sesion = await getSesion(req);
-    const nNotif = await countNotif(sesion.name);
+    sesion = await getSesion(req);
+    nNotif = await countNotif(sesion.name);
     const buscarCategoria = req.query.categoria || 'Todas';
     const buscarVersion = req.query.version || 'Todas';
-    const { data } = await supabase.from('mods').select('*').order('descargas', { ascending: false }).limit(50);
-    let mods = (data || []).map(mapMod).filter(m => {
-      return (buscarCategoria === 'Todas' || m.categoria === buscarCategoria) && (buscarVersion === 'Todas' || m.version === buscarVersion);
-    }).slice(0, 10);
+    // Solo columnas livianas (select * + comentarios hinchaba la respuesta y Vercel cortaba /top)
+    let query = supabase.from('mods').select(
+      'id,titulo,autor,categoria,version,descargas,likes,rutas_imagenes,destacado,featured'
+    ).order('descargas', { ascending: false }).limit(80);
+    if (buscarCategoria && buscarCategoria !== 'Todas') query = query.eq('categoria', buscarCategoria);
+    if (buscarVersion && buscarVersion !== 'Todas') query = query.eq('version', buscarVersion);
+    const { data, error } = await query;
+    if (error) console.error('top mods', error);
+    let mods = (data || []).map(mapMod).filter(Boolean).slice(0, 10);
+    let avatarMap = {};
+    try {
+      avatarMap = await fetchAvatarMap(mods.map(m => m.autor));
+    } catch (e) { avatarMap = {}; }
     let tarjetas = mods.map((mod, i) => {
       const foto = mod.rutasImagenes && mod.rutasImagenes[0];
-      const img = foto ? `<img src="${escapeHtml(foto)}">` : '<div style="color:#555;font-size:40px;">📦</div>';
+      const img = foto ? `<img src="${escapeHtml(foto)}" loading="lazy">` : '<div style="color:#555;font-size:40px;">📦</div>';
       const isTop1 = i === 0;
       const cls = isTop1 ? ' card-mod-top1' : (mod.destacado ? ' card-mod-semana' : '');
       const titleCol = isTop1 ? '#e9d5ff' : (mod.destacado ? '#ffe08a' : 'white');
@@ -2661,8 +2672,8 @@ app.get('/top', async (req, res) => {
         <a href="/mod/${mod.id}" style="text-decoration:none;color:inherit;display:block;flex:1;">
           <div class="card-img-box">${img}</div>
           <div class="card-content">
-            <div style="margin-bottom:10px;"><span class="top-badge">#${i+1}</span><span class="tag-version">${escapeHtml(mod.version)}</span></div>
-            <h3 style="color:${titleCol};">${withCfmIcon(escapeHtml(mod.titulo))}</h3>
+            <div style="margin-bottom:10px;"><span class="top-badge">#${i+1}</span><span class="tag-version">${escapeHtml(mod.version || '')}</span></div>
+            <h3 style="color:${titleCol};">${withCfmIcon(escapeHtml(mod.titulo || ''))}</h3>
           </div>
         </a>
         <div class="card-footer" style="padding:12px 15px;margin:0;${isTop1 ? 'border-top:1px solid rgba(168,85,247,0.35);' : ''}">
@@ -2699,7 +2710,11 @@ app.get('/top', async (req, res) => {
         <div class="grid">${tarjetas}</div>
       </div>
     </body></html>`);
-  } catch (e) { console.error(e); pageError(res, 500, 'Error', 'No se pudo cargar la página.', sesion, nNotif); }
+  } catch (e) {
+    console.error('top', e);
+    try { pageError(res, 500, 'Error', 'No se pudo cargar el Top 10.', sesion, nNotif); }
+    catch (e2) { res.status(500).send('Error Top 10'); }
+  }
 });
 
 app.get('/favoritos', async (req, res) => {
@@ -8065,8 +8080,10 @@ function loaderModPublicUrl(archivoPath) {
 function mapLoaderMod(row) {
   if (!row) return null;
   const imgs = Array.isArray(row.rutas_imagenes) ? row.rutas_imagenes : [];
-  const fileUrl = loaderModPublicUrl(row.archivo_path);
-  const externalUrl = row.enlace_externo || null;
+  const raw = String(row.archivo_path || '').trim();
+  const isExternal = /^https?:\/\//i.test(raw);
+  const fileUrl = isExternal ? null : loaderModPublicUrl(raw);
+  const externalUrl = isExternal ? raw : null;
   let tags = row.tags;
   if (typeof tags === 'string') {
     try { tags = JSON.parse(tags); } catch (e) { tags = []; }
@@ -8103,7 +8120,7 @@ app.get('/api/loader/mods', async (req, res) => {
     const to = from + limit - 1;
 
     let query = supabase.from('mods').select(
-      'id,titulo,descripcion,autor,categoria,version,descargas,likes,rutas_imagenes,archivo_path,enlace_externo,fecha_creacion,tags,colaboradores',
+      'id,titulo,descripcion,autor,categoria,version,descargas,likes,rutas_imagenes,archivo_path,tags,colaboradores',
       { count: 'exact' }
     );
 
