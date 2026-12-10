@@ -923,8 +923,22 @@ async function ensureInviteCode(usuario) {
 }
 
 /** Discord OAuth + roles + early access */
-function discordClientId() { return String(process.env.DISCORD_CLIENT_ID || '').trim(); }
-function discordClientSecret() { return String(process.env.DISCORD_CLIENT_SECRET || '').trim(); }
+function discordClientId() {
+  return String(
+    process.env.DISCORD_CLIENT_ID ||
+    process.env.DISCORD_OAUTH_CLIENT_ID ||
+    process.env.NEXT_PUBLIC_DISCORD_CLIENT_ID ||
+    ''
+  ).trim();
+}
+function discordClientSecret() {
+  return String(
+    process.env.DISCORD_CLIENT_SECRET ||
+    process.env.DISCORD_OAUTH_CLIENT_SECRET ||
+    process.env.DISCORD_SECRET ||
+    ''
+  ).trim();
+}
 function discordBotToken() { return String(process.env.DISCORD_BOT_TOKEN || '').trim(); }
 function discordGuildId() { return String(process.env.DISCORD_GUILD_ID || '').trim(); }
 function discordRoleMember() { return String(process.env.DISCORD_ROLE_MEMBER_ID || process.env.DISCORD_ROLE_ID || '').trim(); }
@@ -8519,6 +8533,23 @@ app.get('/radio/borrar/:id', async (req, res) => {
 
 
 // —— Discord OAuth ——
+
+app.get('/api/discord-status', (req, res) => {
+  const id = discordClientId();
+  const secret = discordClientSecret();
+  res.json({
+    clientIdConfigured: !!id,
+    clientSecretConfigured: !!secret,
+    clientIdLength: id.length,
+    clientIdPrefix: id ? id.slice(0, 4) + '…' : null,
+    redirectUri: discordRedirectUri(req),
+    botConfigured: !!(discordBotToken() && discordGuildId() && discordRoleMember()),
+    tip: (!id || !secret)
+      ? 'En Vercel: Settings → Environment Variables → DISCORD_CLIENT_ID y DISCORD_CLIENT_SECRET en Production → Redeploy'
+      : 'OAuth listo. Probá /auth/discord logueado.'
+  });
+});
+
 app.get('/auth/discord', async (req, res) => {
   const sesion = await getSesion(req);
   if (!sesion.name) return res.redirect('/login?next=/auth/discord');
