@@ -896,7 +896,11 @@ function mapUser(row) {
     streakLast: row.streak_last || null,
     inviteCode: row.invite_code || null,
     invitedBy: row.invited_by || null,
-    statusText: row.status_text || ''
+    statusText: row.status_text || '',
+    discordId: row.discord_id || null,
+    discordUsername: row.discord_username || null,
+    discordAvatar: row.discord_avatar || null,
+    discordLinked: !!(row.discord_id)
   };
 }
 function genInviteCode() {
@@ -917,6 +921,91 @@ async function ensureInviteCode(usuario) {
   } catch (e) {}
   return null;
 }
+
+/** Discord OAuth + roles + early access */
+function discordClientId() { return String(process.env.DISCORD_CLIENT_ID || '').trim(); }
+function discordClientSecret() { return String(process.env.DISCORD_CLIENT_SECRET || '').trim(); }
+function discordBotToken() { return String(process.env.DISCORD_BOT_TOKEN || '').trim(); }
+function discordGuildId() { return String(process.env.DISCORD_GUILD_ID || '').trim(); }
+function discordRoleMember() { return String(process.env.DISCORD_ROLE_MEMBER_ID || process.env.DISCORD_ROLE_ID || '').trim(); }
+function discordRedirectUri(req) {
+  const env = String(process.env.DISCORD_REDIRECT_URI || '').trim();
+  if (env) return env;
+  try {
+    if (typeof siteBaseUrl === 'function' && req) {
+      const b = siteBaseUrl(req);
+      if (b) return b.replace(/\/$/, '') + '/auth/discord/callback';
+    }
+  } catch (e) {}
+  return 'https://coop-free-mods.vercel.app/auth/discord/callback';
+}
+function discordAvatarUrl(id, avatar) {
+  if (!id) return null;
+  if (avatar) return 'https://cdn.discordapp.com/avatars/' + id + '/' + avatar + '.png?size=128';
+  return 'https://cdn.discordapp.com/embed/avatars/' + (Number(id) % 6) + '.png';
+}
+async function fetchUserDiscord(usuario) {
+  if (!usuario) return null;
+  try {
+    const { data } = await supabase.from('usuarios').select('discord_id,discord_username,discord_avatar,discord_linked_at').eq('usuario', usuario).maybeSingle();
+    return data || null;
+  } catch (e) { return null; }
+}
+function isEarlyAccessActive(mod) {
+  if (!mod) return false;
+  const until = mod.earlyAccessUntil || mod.early_access_until || null;
+  if (!until) return false;
+  const t = new Date(until).getTime();
+  return !isNaN(t) && t > Date.now();
+}
+async function assignDiscordMemberRole(discordUserId) {
+  const token = discordBotToken();
+  const guild = discordGuildId();
+  const role = discordRoleMember();
+  if (!token || !guild || !role || !discordUserId) return { ok: false, reason: 'missing_env' };
+  try {
+    // Añadir miembro al guild no siempre es posible sin guilds.join; solo roles si ya está en el server
+    const r = await fetch('https://discord.com/api/v10/guilds/' + guild + '/members/' + discordUserId + '/roles/' + role, {
+      method: 'PUT',
+      headers: {
+        Authorization: 'Bot ' + token,
+        'Content-Type': 'application/json'
+      }
+    });
+    if (r.status === 204 || r.ok) return { ok: true };
+    const txt = await r.text().catch(() => '');
+    console.warn('[discord] role', r.status, txt.slice(0, 200));
+    return { ok: false, status: r.status, txt: txt.slice(0, 200) };
+  } catch (e) {
+    console.warn('[discord] role error', e);
+    return { ok: false, reason: 'fetch' };
+  }
+}
+async function notifyDiscordGeneric(title, description, url, color) {
+  const webhook = String(process.env.DISCORD_WEBHOOK_URL || process.env.DISCORD_MODS_WEBHOOK || '').trim();
+  if (!webhook || !/^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\//i.test(webhook)) {
+    return { ok: false, reason: 'no_webhook' };
+  }
+  try {
+    const embed = {
+      title: String(title || '').slice(0, 200),
+      description: String(description || '').slice(0, 1800),
+      url: url || 'https://coop-free-mods.vercel.app',
+      color: color != null ? color : 0xe11d48,
+      footer: { text: 'Coop Free Mods' },
+      timestamp: new Date().toISOString()
+    };
+    const r = await fetch(webhook, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ embeds: [embed] })
+    });
+    return { ok: r.ok, status: r.status };
+  } catch (e) {
+    return { ok: false, reason: 'fetch' };
+  }
+}
+
 async function getDesafioSemana() {
   try {
     const { data } = await supabase.from('desafio_semana').select('*').eq('id', 1).maybeSingle();
@@ -1256,6 +1345,10 @@ async function computeUserBadges(username) {
   const badges = [];
   if (!username) return badges;
   if (isMod(username)) badges.push({ id: 'mod', icon: '🛡️', label: 'Moderador', tip: 'Moderador de Coop Free Mods' });
+  try {
+    const { data: du } = await supabase.from('usuarios').select('discord_id').eq('usuario', username).maybeSingle();
+    if (du && du.discord_id) badges.push({ id: 'discord', icon: '💬', label: 'Discord', tip: 'Cuenta de Discord vinculada y verificada' });
+  } catch (e) {}
   try {
     const { data: mods } = await supabase.from('mods').select('id,autor,descargas,likes,comentarios,destacado,titulo');
     const all = mods || [];
@@ -3102,6 +3195,7 @@ app.get('/user/:username', async (req, res) => {
               ${badgesHtml}
               <p style="color:#9ca3af;font-size:12px;margin:8px 0 0;">Desde el ${escapeHtml(user.fechaRegistro)} · 👥 ${(user.seguidores||[]).length} seguidores · 📦 ${userMods.length} mods · 🔥 Racha ${user.streakCount || 0} día${(user.streakCount===1)?'':'s'}</p>
             ${user.statusText ? `<p style="margin:8px 0 0;color:#fde68a;font-size:14px;">💬 ${escapeHtml(user.statusText)}</p>` : ''}
+            ${user.discordLinked ? `<p style="margin:6px 0 0;font-size:13px;color:#86efac;">💬 Discord verificado${user.discordUsername ? ': <b style="color:#fff;">' + escapeHtml(user.discordUsername) + '</b>' : ''}</p>` : ''}
             ${user.invitedBy ? `<p style="margin:6px 0 0;color:#9ca3af;font-size:12px;">Invitado por <a href="/user/${escapeHtml(user.invitedBy)}" style="color:#93c5fd;">@${escapeHtml(user.invitedBy)}</a></p>` : ''}
               ${sesion.name === user.usuario ? `
               <form action="/user/${encodeURIComponent(user.usuario)}/avatar" method="POST" enctype="multipart/form-data" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -3416,6 +3510,7 @@ app.post('/publish', upload.fields([{ name: 'archivoMod', maxCount: 1 }, { name:
       titulo: req.body.titulo, descripcion: req.body.descripcion, autor: sesion.name,
       version: req.body.version, categoria: req.body.categoria,
       nombre_archivo_real: nombreReal, archivo_path: filePath, rutas_imagenes: rutas,
+      early_access_until: isMod(sesion.name) ? new Date(Date.now() + 48 * 3600 * 1000).toISOString() : null,
       descargas: 0, likes: 0, usuarios_like: [], comentarios: [], historial_actualizaciones: [],
       fecha_creacion: new Date().toLocaleDateString('es-ES'),
       peso_archivo: peso,
@@ -3673,9 +3768,23 @@ app.post('/edit-mod/:id', upload.fields([{ name: 'archivoMod', maxCount: 1 }]), 
 
 app.get('/download/:id', async (req, res) => {
   try {
+    const sesion = await getSesion(req);
     const { data } = await supabase.from('mods').select('*').eq('id', parseInt(req.params.id)).single();
     const mod = mapMod(data);
-    if (!mod || !mod.archivoPath) return pageError(res, 404, 'No encontrado', 'Ese recurso no existe.', await getSesion(req), 0);
+    if (!mod || !mod.archivoPath) return pageError(res, 404, 'No encontrado', 'Ese recurso no existe.', sesion, 0);
+    // Acceso anticipado: mods de moderadores (o marcados) solo con Discord vinculado
+    if (isEarlyAccessActive(mod) && !sesion.esMod) {
+      const d = sesion.name ? await fetchUserDiscord(sesion.name) : null;
+      if (!d || !d.discord_id) {
+        return pageError(res, 403, 'Acceso anticipado',
+          'Este mod lo publicó un moderador y está en <b>acceso anticipado</b> para cuentas con Discord vinculado. ' +
+          (sesion.name
+            ? '<a href="/auth/discord" class="btn-blue">Conectar Discord</a>'
+            : '<a href="/login" class="btn-blue">Iniciar sesión</a> y luego vinculá Discord en Config.') +
+          '<br><br>Fecha de apertura pública: ' + escapeHtml(String(mod.earlyAccessUntil || '')),
+          sesion, 0);
+      }
+    }
     await supabase.from('mods').update({ descargas: (mod.descargas || 0) + 1 }).eq('id', mod.id);
 
     // Link externo
@@ -4498,12 +4607,38 @@ app.get('/discord-webhook-test', async (req, res) => {
 app.get('/config', async (req, res) => {
   const sesion = await getSesion(req);
   const nNotif = await countNotif(sesion.name);
+  let discordPanelHtml = '';
+  if (!sesion.name) {
+    discordPanelHtml = '<p style="color:#93c5fd;"><a href="/login">Iniciá sesión</a> para vincular Discord.</p>';
+  } else {
+    const d = await fetchUserDiscord(sesion.name);
+    if (d && d.discord_id) {
+      const av = discordAvatarUrl(d.discord_id, d.discord_avatar);
+      discordPanelHtml = '<div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">' +
+        (av ? '<img src="' + escapeHtml(av) + '" width="48" height="48" style="border-radius:50%;">' : '') +
+        '<div><div style="color:#fff;font-weight:700;">@' + escapeHtml(d.discord_username || '') + '</div>' +
+        '<div style="color:#86efac;font-size:12px;">✅ Vinculado · acceso anticipado activo</div></div>' +
+        '<form method="POST" action="/auth/discord/disconnect" style="margin:0;"><button type="submit" class="btn-gray">Desconectar</button></form></div>';
+    } else {
+      discordPanelHtml = '<a href="/auth/discord" class="btn-blue" style="display:inline-block;">Conectar Discord</a>' +
+        (discordClientId() ? '' : ' <span style="color:#fbbf24;font-size:12px;">(Falta configurar CLIENT_ID en Vercel)</span>');
+    }
+    if (req.query.discord === 'ok') discordPanelHtml = '<p style="color:#86efac;">✅ Discord vinculado correctamente.</p>' + discordPanelHtml;
+    if (req.query.discord === 'disconnected') discordPanelHtml = '<p style="color:#9ca3af;">Discord desconectado.</p>' + discordPanelHtml;
+  }
+
   res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/public/icon.png" type="image/png"><title>Configuración | Coop Free Mods</title>${estilosCSS}<link rel="stylesheet" href="/public/cfm-snow.css"><link rel="stylesheet" href="/public/cfm-tenor.css"><link rel="stylesheet" href="/public/cfm-themes.css"><script src="/public/cfm-prefs.js?v=21"></script><script src="/public/cfm-snow.js?v=2" defer></script><script src="/public/cfm-tenor.js?v=2" defer></script><script src="/public/cfm-ux.js?v=1" defer></script></head><body>
     ${navbar(sesion, nNotif)}
     <div class="main-container" style="max-width:560px;">
       <div class="form-box" style="margin-top:24px;">
         <h2 style="color:white;margin-top:0;">⚙️ Configuración</h2>
         <p style="color:#9ca3af;font-size:14px;">Opciones especiales en <b>tu navegador</b> (no afectan a otros usuarios).</p>
+
+        <div class="info-box" style="margin-bottom:16px;">
+          <h3 style="margin-top:0;color:#fff;">💬 Discord</h3>
+          <p style="color:#9ca3af;font-size:13px;margin:0 0 10px;">Vinculá tu cuenta para <b style="color:#e5e7eb;">badge verificado</b>, rol en el server y <b style="color:#e5e7eb;">acceso anticipado</b> (48 h) a mods de moderadores.</p>
+          ${discordPanelHtml}
+        </div>
 
         <div class="config-row" style="flex-direction:column;align-items:stretch;gap:8px;">
           <span>
@@ -8380,6 +8515,108 @@ app.get('/radio/borrar/:id', async (req, res) => {
     await supabase.from('radio_tracks').delete().eq('id', id);
   } catch (e) {}
   res.redirect('/radio');
+});
+
+
+// —— Discord OAuth ——
+app.get('/auth/discord', async (req, res) => {
+  const sesion = await getSesion(req);
+  if (!sesion.name) return res.redirect('/login?next=/auth/discord');
+  const cid = discordClientId();
+  if (!cid) {
+    return pageError(res, 503, 'Discord no configurado', 'Falta DISCORD_CLIENT_ID en Vercel. Creá una app en discord.com/developers.', sesion, 0);
+  }
+  const redirect = encodeURIComponent(discordRedirectUri(req));
+  const state = Buffer.from(JSON.stringify({ u: sesion.name, t: Date.now() })).toString('base64url');
+  res.cookie('cfm_discord_state', state, { httpOnly: true, sameSite: 'lax', maxAge: 600000, secure: true });
+  const url = 'https://discord.com/api/oauth2/authorize?client_id=' + encodeURIComponent(cid) +
+    '&response_type=code&scope=identify&redirect_uri=' + redirect + '&state=' + encodeURIComponent(state);
+  res.redirect(url);
+});
+
+app.get('/auth/discord/callback', async (req, res) => {
+  const sesion = await getSesion(req);
+  if (!sesion.name) return res.redirect('/login');
+  const code = String(req.query.code || '');
+  const state = String(req.query.state || '');
+  const cookieState = req.cookies.cfm_discord_state || '';
+  res.clearCookie('cfm_discord_state');
+  if (!code || !state || state !== cookieState) {
+    return pageError(res, 400, 'OAuth inválido', 'El state no coincide o falta el code. Probá de nuevo desde Config.', sesion, 0);
+  }
+  const cid = discordClientId();
+  const secret = discordClientSecret();
+  if (!cid || !secret) {
+    return pageError(res, 503, 'Discord no configurado', 'Faltan DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET.', sesion, 0);
+  }
+  try {
+    const body = new URLSearchParams({
+      client_id: cid,
+      client_secret: secret,
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: discordRedirectUri(req)
+    });
+    const tokRes = await fetch('https://discord.com/api/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body
+    });
+    const tok = await tokRes.json().catch(() => ({}));
+    if (!tok.access_token) {
+      console.error('discord token', tok);
+      return pageError(res, 400, 'Token Discord', 'No se pudo obtener el token. Revisá redirect URI y secret.', sesion, 0);
+    }
+    const meRes = await fetch('https://discord.com/api/users/@me', {
+      headers: { Authorization: 'Bearer ' + tok.access_token }
+    });
+    const me = await meRes.json().catch(() => ({}));
+    if (!me.id) {
+      return pageError(res, 400, 'Discord', 'No se pudo leer tu usuario de Discord.', sesion, 0);
+    }
+    // ¿ID ya usado por otra cuenta CFM?
+    const { data: taken } = await supabase.from('usuarios').select('usuario').eq('discord_id', me.id).maybeSingle();
+    if (taken && taken.usuario && taken.usuario !== sesion.name) {
+      return pageError(res, 409, 'Discord en uso', 'Esa cuenta de Discord ya está vinculada a @' + taken.usuario + '.', sesion, 0);
+    }
+    const username = me.username || me.global_name || me.id;
+    await supabase.from('usuarios').update({
+      discord_id: me.id,
+      discord_username: String(username).slice(0, 64),
+      discord_avatar: me.avatar || null,
+      discord_linked_at: new Date().toISOString()
+    }).eq('usuario', sesion.name);
+
+    // Rol en el server (si el user ya está en el guild)
+    const roleResult = await assignDiscordMemberRole(me.id);
+    try {
+      await notifyDiscordGeneric(
+        'Discord vinculado',
+        '**@' + sesion.name + '** vinculó Discord (`' + username + '`)' + (roleResult.ok ? ' · rol asignado' : ''),
+        'https://coop-free-mods.vercel.app/user/' + encodeURIComponent(sesion.name),
+        0x5865F2
+      );
+    } catch (e) {}
+
+    res.redirect('/config?discord=ok');
+  } catch (e) {
+    console.error('discord callback', e);
+    pageError(res, 500, 'Error Discord', 'Falló la vinculación.', sesion, 0);
+  }
+});
+
+app.post('/auth/discord/disconnect', async (req, res) => {
+  const sesion = await getSesion(req);
+  if (!sesion.name) return res.redirect('/login');
+  try {
+    await supabase.from('usuarios').update({
+      discord_id: null,
+      discord_username: null,
+      discord_avatar: null,
+      discord_linked_at: null
+    }).eq('usuario', sesion.name);
+  } catch (e) { console.error(e); }
+  res.redirect('/config?discord=disconnected');
 });
 
 app.get('/desafio', async (req, res) => {
