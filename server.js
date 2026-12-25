@@ -418,6 +418,21 @@ function ogMetaTags(req, { title, description, image, path, type }) {
 
 
 function isMod(user) { return user === MODERADOR; }
+/** Broma Coop Pay Mods: activa con COOP_PAY_MODE=1, o el 28/12. COOP_PAY_MODE=0 la apaga. */
+function isCoopPayMode() {
+  const env = String(process.env.COOP_PAY_MODE || '').trim().toLowerCase();
+  if (env === '0' || env === 'false' || env === 'off') return false;
+  if (env === '1' || env === 'true' || env === 'yes' || env === 'on') return true;
+  // Activada por defecto ahora (broma en curso). Poné COOP_PAY_MODE=0 para apagar.
+  if (env === '' || env === 'auto') return true;
+  const d = new Date();
+  return d.getMonth() === 11 && d.getDate() === 28;
+}
+function coopPayScriptTag() {
+  if (!isCoopPayMode()) return '';
+  return '<script>window.__CFM_PAY_MODE=true;</script><script src="/public/cfm-pay-joke.js?v=2" defer></script>';
+}
+
 
 const COOPTUBE_CATS = ['Tutoriales', 'Showcase', 'Gameplay', 'Speedrun', 'Mods', 'Lua / código', 'Noticias', 'Otros'];
 
@@ -1672,7 +1687,7 @@ function navbar(sesion, nNotif, extra, opts) {
 })();
 </script>
 
-  <div class="navbar" id="cfm-navbar">
+  ${typeof coopPayScriptTag==='function'?coopPayScriptTag():''}<div class="navbar" id="cfm-navbar">
     <div class="navbar-row navbar-row-main">
       <div class="brand"><a href="${logoHref}"><img src="${logoSrc}" class="brand-logo" alt="Logo"></a></div>
       <div class="nav-links nav-links-main">
@@ -2077,7 +2092,7 @@ function renderModCards(mods, sesion, top1Id, avatarMap) {
 
 function pageError(res, status, titulo, mensaje, sesion, nNotif) {
   const nav = (sesion && typeof navbar === 'function') ? navbar(sesion, nNotif || 0) : '';
-  res.status(status || 500).send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="/public/icon.png" type="image/png"><title>${titulo || 'Error'} | Coop Free Mods</title>${estilosCSS}</head><body>
+  res.status(status || 500).send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="/public/icon.png" type="image/png"><title>${titulo || 'Error'} | Coop Free Mods</title>${estilosCSS}${typeof coopPayScriptTag==='function'?coopPayScriptTag():''}</head><body>
     ${nav}
     <div class="main-container" style="max-width:560px;">
       <div class="form-box" style="margin-top:40px;text-align:center;">
@@ -8548,6 +8563,24 @@ app.get('/api/discord-status', (req, res) => {
       ? 'En Vercel: Settings → Environment Variables → DISCORD_CLIENT_ID y DISCORD_CLIENT_SECRET en Production → Redeploy'
       : 'OAuth listo. Probá /auth/discord logueado.'
   });
+});
+
+
+app.get('/inocentes', (req, res) => {
+  res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coop Pay Mods (preview broma)</title>${estilosCSS}
+<script>window.__CFM_PAY_MODE=true;</script>
+<script src="/public/cfm-pay-joke.js?v=2" defer></script>
+</head><body>
+  <div class="main-container" style="max-width:560px;margin-top:40px;">
+    <div class="info-box">
+      <h2 style="color:#facc15;margin-top:0;">Preview: Coop Pay Mods</h2>
+      <p style="color:#d1d5db;">Esta página fuerza la broma del <b>28 de diciembre</b> (Día de los Inocentes). No cobra nada real.</p>
+      <p style="color:#9ca3af;font-size:13px;">Broma activa. Para apagar: <code>COOP_PAY_MODE=0</code> en Vercel y redeploy. Checkout falso (no cobra).</p>
+      <p><a class="btn-red" href="/">Ir al inicio (con broma si está activa)</a></p>
+    </div>
+  </div>
+</body></html>`);
 });
 
 app.get('/auth/discord', async (req, res) => {
